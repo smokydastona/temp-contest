@@ -1,0 +1,85 @@
+name: Excel Integration Tests
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: excel-integration
+  cancel-in-progress: false
+
+jobs:
+  excel-integration:
+    runs-on: [self-hosted, windows, excel]
+    timeout-minutes: 20
+    steps:
+      - name: Check out campaign repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - name: Check out Excel VBA Devkit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: weishijun1998/excel-vba-devkit
+          ref: 0e2270108cc5e8e917d3d21bb7b602a3f9c78ff2
+          path: .excel-vba-devkit
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.11"
+
+      - name: Install Excel VBA Devkit dependencies
+        shell: pwsh
+        run: python -m pip install -r tests/requirements-excel.txt
+
+      - name: Prepare disposable workbook copies
+        shell: pwsh
+        run: |
+          $testDirectory = Join-Path $env:RUNNER_TEMP "foodbank-excel-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          New-Item -ItemType Directory -Path $testDirectory -Force | Out-Null
+          Copy-Item "En - Holiday Foodbank Campaign.xlsx" $testDirectory
+          Copy-Item "Foodbank_Donation_Counter.xlsm" $testDirectory
+          "FOODBANK_TEST_DIRECTORY=$testDirectory" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Run macro and workbook assertions in desktop Excel
+        shell: pwsh
+        run: |
+          $report = Join-Path $env:FOODBANK_TEST_DIRECTORY "excel-integration-report.json"
+          $log = Join-Path $env:FOODBANK_TEST_DIRECTORY "excel-integration.log"
+          python .excel-vba-devkit/tools/vba/run_vba.py `
+            --workbook (Join-Path $env:FOODBANK_TEST_DIRECTORY "Foodbank_Donation_Counter.xlsm") `
+            --code "DonationCounterTests=$env:GITHUB_WORKSPACE\tests\vba\DonationCounterIntegration.bas" `
+            --run RunDonationCounterIntegrationTests `
+            --expect "cell:Dashboard!C14=PASS" `
+            --report $report `
+            --cleanup 2>&1 | Tee-Object -FilePath $log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload Excel integration results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: excel-integration-results
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/foodbank-excel-${{ github.run_id }}-${{ github.run_attempt }}/excel-integration-report.json
+            ${{ runner.temp }}/foodbank-excel-${{ github.run_id }}-${{ github.run_attempt }}/excel-integration.log
+
+      - name: Remove disposable workbook copies
+        if: always()
+        shell: pwsh
+        run: |
+          $testDirectory = Join-Path $env:RUNNER_TEMP "foodbank-excel-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          $runnerTemp = [System.IO.Path]::GetFullPath($env:RUNNER_TEMP)
+          $resolvedDirectory = [System.IO.Path]::GetFullPath($testDirectory)
+          if (-not $resolvedDirectory.StartsWith($runnerTemp + [System.IO.Path]::DirectorySeparatorChar, [System.StringComparison]::OrdinalIgnoreCase)) {
+            throw "Refusing to remove a path outside RUNNER_TEMP."
+          }
+          if (Test-Path -LiteralPath $resolvedDirectory) {
+            Remove-Item -LiteralPath $resolvedDirectory -Recurse -Force
+          }
