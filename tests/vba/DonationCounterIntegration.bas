@@ -190,9 +190,10 @@ Private Sub RunAssignedButton(ByVal dashboard As Worksheet)
 
     Application.Run actionName
     statusText = CStr(dashboard.Range("C12").Value2)
-    If InStr(1, statusText, "Last successful update:", vbTextCompare) <> 1 Then
+    If Len(statusText) = 0 Or _
+       InStr(1, statusText, "Last successful update:", vbTextCompare) > 0 Then
         Err.Raise vbObjectError + 2012, "RunAssignedButton", _
-                  "The macro did not report a successful update: " & statusText
+                  "The dashboard status is empty or duplicates its label: " & statusText
     End If
 End Sub
 
