@@ -4,7 +4,7 @@
 
 - `Foodbank_Donation_Counter.bas` is the sole authoritative VBA module.
 - `Foodbank_Donation_Counter.xlsm` contains the assigned dashboard button and synchronized VBA source. `scripts/sync_embedded_vba.py` replaces the source stream, verifies extraction, and preserves the workbook package.
-- `En - Holiday Foodbank Campaign.xlsx` contains `Prioritization` transaction data and an initially blank `Cashier Donation Summary` output sheet.
+- `En - Holiday Foodbank Campaign.xlsx` is a synthetic testing fixture with 5,000 mock transactions and 250 mock cashiers in `Prioritization`, plus an initially blank `Cashier Donation Summary` output sheet. `scripts/generate_mock_campaign.py` creates it from scratch without using real records.
 - `tests/test_workbook_structure.py` validates package structure, button assignment, count-only output text, and source synchronization including all whitespace except line-ending conventions. The push/PR workflow runs these checks; repository branch protection must require **Verify embedded VBA** to block merges on mismatch. `tests/vba/DonationCounterIntegration.bas` exercises the macro in desktop Excel.
 
 ## Source selection and confirmation

@@ -1,5 +1,7 @@
 # Testing
 
+The checked-in campaign workbook contains only mock data for testing: 5,000 synthetic transactions and 250 synthetic cashiers. Never use real employee or transaction data as a public test fixture.
+
 ## Local package checks
 
 Install dependencies and run:

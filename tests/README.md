@@ -1,5 +1,7 @@
 # Excel integration tests
 
+The campaign workbook in this repository is a synthetic fixture with 5,000 mock transactions and 250 mock cashiers, not real employee or transaction data.
+
 Run local package checks with `python -m pip install -r tests/requirements-excel.txt` and `python -m unittest discover -s tests -p "test_*.py" -v`. They validate package integrity, the count-only template/dashboard contract, button assignment, and synchronization of embedded source with `Foodbank_Donation_Counter.bas`. They do not compile or execute VBA.
 
 The **Excel Integration Tests** workflow is manually triggered and requires a dedicated self-hosted Windows runner labeled `self-hosted`, `windows`, and `excel`. It verifies Excel COM startup and an activated Office license. The runner must have an interactive Windows session. Configure Excel's **Trust access to the VBA project object model** only if required by the harness. Do not disable macro security globally, run untrusted pull-request code, or use the runner while a user has unsaved Excel work open.

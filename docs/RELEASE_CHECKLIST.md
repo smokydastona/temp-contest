@@ -10,7 +10,7 @@
 |---|---|---|
 | Authoritative `.bas` and embedded VBA source synchronized | PASS after local sync/test | Exact text comparison except line-ending convention; require **Verify embedded VBA** in branch protection |
 | Macro workbook ZIP integrity and one assigned button | PASS after local package test | `tests/test_workbook_structure.py` |
-| Source transaction sheet retained; shipped summary template has no report values | PASS after local package test | Workbook package structural test; no Excel round-trip evidence |
+| Shipped fixture contains synthetic test data and a blank summary | PASS after local package test | Synthetic fixture and workbook structure tests; no Excel round-trip evidence |
 | Published output contains counts/reconciliation/review only | NOT TESTED at runtime | Static contract test only; verify in desktop Excel |
 | VBA compiles in target Excel version | NOT TESTED | Open workbook and compile/run on licensed desktop Excel |
 | Candidate selection, full-path confirmation, and cancellation | NOT TESTED | Run numbered filename, candidate ambiguity, wrong-header, and user-confirmation integration cases |

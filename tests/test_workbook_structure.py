@@ -1,3 +1,5 @@
+import contextlib
+import io
 import re
 import random
 import shutil
@@ -10,6 +12,8 @@ from unittest.mock import patch
 from xml.etree import ElementTree
 
 from oletools.olevba import VBA_Parser
+from openpyxl import load_workbook
+from scripts import generate_mock_campaign
 from scripts.sync_embedded_vba import VBA_PART, _find_module, synchronize
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -102,6 +106,69 @@ class WorkbookStructureTests(unittest.TestCase):
             ["Prioritization", "Cashier Donation Summary"],
         )
         self.assertEqual(worksheet_values(CAMPAIGN_BOOK, "Cashier Donation Summary"), [])
+
+    def test_campaign_fixture_contains_only_labeled_mock_transactions(self):
+        workbook = load_workbook(CAMPAIGN_BOOK, read_only=True, data_only=False)
+        try:
+            sheet = workbook["Prioritization"]
+            rows = sheet.iter_rows(values_only=True)
+            headers = next(rows)
+            self.assertEqual(
+                headers,
+                ("Store", "Date", "Time ", "Cashier", "Reg #", "UPC",
+                 "Item Description", "Items Quantity", "Subtotal of Transactions $",
+                 "Applied Filters", "Transaction ID", "Data Classification"),
+            )
+            transaction_ids = set()
+            cashiers = set()
+            descriptions = set()
+            row_count = 0
+            for row in rows:
+                row_count += 1
+                store, _, _, cashier, _, upc, description, _, amount, filters, transaction_id, classification = row
+                self.assertEqual(store, "MOCK STORE - TEST ONLY")
+                self.assertEqual(filters, "MOCK DATA - TEST ONLY")
+                self.assertEqual(classification, "MOCK DATA - TEST ONLY")
+                self.assertRegex(cashier, r"^MOCK-CASHIER-\d{4}$")
+                self.assertRegex(upc, r"^MOCK-UPC-\d{4}$")
+                self.assertRegex(transaction_id, r"^MOCK-TXN-\d{6}$")
+                self.assertGreater(amount, 0)
+                cashiers.add(cashier)
+                transaction_ids.add(transaction_id)
+                descriptions.add(description)
+            self.assertGreaterEqual(row_count, 5000)
+            self.assertGreaterEqual(len(cashiers), 250)
+            self.assertEqual(len(transaction_ids), row_count)
+            self.assertIn("Holiday Food Bank Donation $0.25", descriptions)
+            self.assertIn("Holiday Food Bank Donation $5", descriptions)
+            self.assertEqual(workbook.properties.creator, "Foodbank Donation Counter")
+            self.assertFalse(workbook._external_links)
+        finally:
+            workbook.close()
+
+    def test_mock_generator_reproduces_fixture_and_refuses_overwrite(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / CAMPAIGN_BOOK.name
+            with patch.object(generate_mock_campaign, "OUTPUT", output), \
+                 patch.object(sys, "argv", ["generate_mock_campaign.py"]), \
+                 contextlib.redirect_stdout(io.StringIO()):
+                generate_mock_campaign.main()
+                before = output.read_bytes()
+                with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                    generate_mock_campaign.main()
+                self.assertEqual(output.read_bytes(), before)
+
+            expected = load_workbook(CAMPAIGN_BOOK, read_only=True, data_only=False)
+            actual = load_workbook(output, read_only=True, data_only=False)
+            try:
+                self.assertEqual(actual.sheetnames, expected.sheetnames)
+                for sheet in expected.sheetnames:
+                    self.assertEqual(
+                        list(actual[sheet].values), list(expected[sheet].values)
+                    )
+            finally:
+                actual.close()
+                expected.close()
 
     def test_macro_workbook_contains_one_assigned_update_button(self):
         with zipfile.ZipFile(MACRO_BOOK) as workbook:
