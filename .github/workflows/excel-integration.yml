@@ -11,7 +11,20 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  verify-ref:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require main branch
+        env:
+          DISPATCH_REF: ${{ github.ref }}
+        run: |
+          if [ "$DISPATCH_REF" != "refs/heads/main" ]; then
+            echo "::error::Excel integration may only run from main."
+            exit 1
+          fi
+
   excel-integration:
+    needs: verify-ref
     runs-on: [self-hosted, windows, excel]
     timeout-minutes: 45
     steps:

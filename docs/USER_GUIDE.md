@@ -2,6 +2,8 @@
 
 ## Before starting
 
+**Do not use this version for the newly requested transaction-based totals.** It currently counts qualifying lines individually and does not display cashier dollar totals; the revised business rules and desktop verification remain outstanding.
+
 The workbook distributed in this repository contains **mock data for testing only**: 5,000 synthetic transactions and 250 synthetic cashier IDs. It is not a real campaign report. For actual use, obtain the source workbook through an authorized channel and keep employee and transaction data out of this public repository.
 
 Use desktop Microsoft Excel on Windows. The source must be a writable, saved `.xlsx` named `En - Holiday Foodbank Campaign.xlsx` or a numbered copy such as `En - Holiday Foodbank Campaign(1).xlsx` or `En - Holiday Foodbank Campaign (12).xlsx`. Keep the counter as a separate `.xlsm`, and open both in the same Excel session.

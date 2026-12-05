@@ -4,6 +4,8 @@
 
 **BLOCKED — NOT APPROVED FOR PRODUCTION RELEASE — DESKTOP EXCEL VERIFICATION OUTSTANDING.** This environment cannot launch licensed desktop Excel. No workflow run or reviewed desktop test report is available. Source inspection, package checks, runner API authorization failures, and documentation are not proof of integration success.
 
+**Business-rule change not implemented:** The owner now requires a cashier ID, donation count, and combined donation dollar total per cashier. Repeated nonblank transaction IDs represent one donation with combined dollar values; blank IDs are counted per valid line. Conflicting cashiers are an error, and a transaction with an invalid amount must be excluded and reviewed as a whole. The current macro is still count-only and counts each qualifying line separately, so it does not meet these requirements.
+
 ## Evidence-backed status
 
 | Requirement | Status | Evidence / remaining work |
@@ -12,14 +14,22 @@
 | Macro workbook ZIP integrity and one assigned button | PASS after local package test | `tests/test_workbook_structure.py` |
 | Shipped fixture contains synthetic test data and a blank summary | PASS after local package test | Synthetic fixture and workbook structure tests; no Excel round-trip evidence |
 | Published output contains counts/reconciliation/review only | NOT TESTED at runtime | Static contract test only; verify in desktop Excel |
+| Required transaction grouping and cashier dollar totals | NOT IMPLEMENTED | Replace the count-only contract and independently test duplicate IDs, blank IDs, conflicting cashiers, and invalid grouped lines |
 | VBA compiles in target Excel version | NOT TESTED | Open workbook and compile/run on licensed desktop Excel |
 | Candidate selection, full-path confirmation, and cancellation | NOT TESTED | Run numbered filename, candidate ambiguity, wrong-header, and user-confirmation integration cases |
 | Summary ownership and collision detection | NOT TESTED | Exercise blank, owned, legacy, and unrelated-content cases |
 | Backup, rollback, cleanup, and Excel-state restoration | NOT TESTED | Review every injected-failure result and recovery sheet |
+| Error-path restoration warning | SOURCE PRESENT; NOT TESTED | The failure handler appends `RestoreApplicationState` errors to the original error; independently exercise a failed restoration in Excel |
 | Transaction cells/formulas/formats and unrelated sheets preserved | NOT TESTED | Review before/after snapshots from disposable workbook run |
 | Dollar-suffixed descriptions, round-ups, repeat execution, corrections, quantity handling, invalid-record review | NOT TESTED | Review machine-readable integration report |
 | 10,000-row and larger-load timing/memory behavior | NOT TESTED | Review recorded timings, memory observations, and pass status |
 | Licensed/activated Excel runner with required labels | BLOCKED | Verify in the target GitHub Actions installation |
+| Physical dashboard button acceptance | NOT TESTED | Complete the manual acceptance procedure in `docs/TESTING.md` |
+| Self-hosted runner isolation and protected workflow | NOT VERIFIED | Require a dedicated account, runner group and protected main; a branch-local workflow guard alone can be bypassed by modified workflow code |
+| Historical fixture and artifact privacy review | INCOMPLETE | Owner reports historical data was synthetic; a repository inventory cannot independently establish provenance or inspect external copies |
+| Branch protection | NOT VERIFIED | Repository protection API returned HTTP 403 to this session |
+| Production VBA free of test hooks | NOT IMPLEMENTED | Separate test-only controls from production and verify both artifacts |
+| Performance budgets and expanded collision tests | NOT IMPLEMENTED | Agree a target workload and measurable thresholds, then test in desktop Excel |
 | Test report and human-readable log reviewed | BLOCKED | No desktop Excel run is available |
 | Production release | BLOCKED | Every desktop integration gate must pass |
 

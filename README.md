@@ -6,6 +6,8 @@ The donation counter refreshes a **donation-count-only** cashier summary in the 
 
 **NOT APPROVED FOR PRODUCTION RELEASE — DESKTOP EXCEL VERIFICATION OUTSTANDING.** Local package checks do not prove that VBA compiles or that the button, update, rollback, and preservation behavior work in licensed desktop Excel. Release requires a successful manually dispatched run and review of its uploaded report.
 
+The owner has additionally requested transaction-ID grouping and cashier dollar totals. **These requirements are not implemented:** the current macro still counts qualifying lines separately and publishes counts only. See [`docs/RELEASE_CHECKLIST.md`](docs/RELEASE_CHECKLIST.md) before use.
+
 ## Workbooks and usage
 
 - `En - Holiday Foodbank Campaign.xlsx` is a **synthetic test fixture**, not real transaction or employee data. It contains 5,000 mock transactions and 250 mock cashiers. Keep it as `.xlsx`.
