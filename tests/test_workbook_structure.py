@@ -13,7 +13,7 @@ from xml.etree import ElementTree
 
 from oletools.olevba import VBA_Parser
 from openpyxl import load_workbook
-from scripts import generate_mock_campaign
+from scripts import build_test_workbook, generate_mock_campaign
 from scripts.sync_embedded_vba import VBA_PART, _find_module, synchronize
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -98,6 +98,27 @@ def worksheet_values(path: Path, sheet_name: str) -> list[str]:
 
 
 class WorkbookStructureTests(unittest.TestCase):
+    def test_test_instrumentation_is_absent_from_production_and_confined_to_copy(self):
+        source = SOURCE.read_text(encoding="cp1252")
+        for marker in ("MaybeFailAtTestPoint", "IsTestConfirmationRequested",
+                       "IsTestCancellationRequested", "IsTestFailureRequested", "TEST_CONFIRM",
+                       "FAIL_RESTORE"):
+            self.assertNotIn(marker, source)
+        hooks = build_test_workbook.HOOKS.read_text(encoding="cp1252")
+        instrumented = build_test_workbook.instrument(source, hooks)
+        with self.assertRaises(ValueError):
+            build_test_workbook.instrument(source.replace("    hasBackup = True\n", ""), hooks)
+        with tempfile.TemporaryDirectory() as directory:
+            copy = Path(directory) / "Foodbank_Donation_Counter-test.xlsm"
+            shutil.copyfile(MACRO_BOOK, copy)
+            with patch.object(sys, "argv", ["build_test_workbook", str(copy)]):
+                build_test_workbook.main()
+            self.assertEqual(embedded_source(copy), normalized_source(instrumented))
+            self.assertEqual(embedded_source(MACRO_BOOK), normalized_source(source))
+        with patch.object(sys, "argv", ["build_test_workbook", str(MACRO_BOOK)]):
+            with self.assertRaises(ValueError):
+                build_test_workbook.main()
+
     def test_campaign_workbook_is_intact_and_keeps_original_sheets(self):
         with zipfile.ZipFile(CAMPAIGN_BOOK) as workbook:
             self.assertIsNone(workbook.testzip())

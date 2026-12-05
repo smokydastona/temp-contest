@@ -65,6 +65,8 @@ jobs:
           Copy-Item "En - Holiday Foodbank Campaign.xlsx" (Join-Path $testDirectory "En - Holiday Foodbank Campaign (backup).xlsx")
           Copy-Item "Foodbank_Donation_Counter.xlsm" (Join-Path $testDirectory "Foodbank_Donation_Counter-test.xlsm")
           "FOODBANK_TEST_DIRECTORY=$testDirectory" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          python -m scripts.build_test_workbook (Join-Path $testDirectory "Foodbank_Donation_Counter-test.xlsm")
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Verify desktop Excel and record run metadata
         shell: pwsh

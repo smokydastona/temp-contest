@@ -19,7 +19,7 @@
 | Candidate selection, full-path confirmation, and cancellation | NOT TESTED | Run numbered filename, candidate ambiguity, wrong-header, and user-confirmation integration cases |
 | Summary ownership and collision detection | NOT TESTED | Exercise blank, owned, legacy, and unrelated-content cases |
 | Backup, rollback, cleanup, and Excel-state restoration | NOT TESTED | Review every injected-failure result and recovery sheet |
-| Error-path restoration warning | SOURCE PRESENT; NOT TESTED | The failure handler appends `RestoreApplicationState` errors to the original error; independently exercise a failed restoration in Excel |
+| Error-path restoration warning | SOURCE AND SIMULATED TEST PRESENT; NOT TESTED | The test-only build simulates a failed setting report alongside an original error; exercise it in Excel and separately verify a real restoration failure |
 | Transaction cells/formulas/formats and unrelated sheets preserved | NOT TESTED | Review before/after snapshots from disposable workbook run |
 | Dollar-suffixed descriptions, round-ups, repeat execution, corrections, quantity handling, invalid-record review | NOT TESTED | Review machine-readable integration report |
 | 10,000-row and larger-load timing/memory behavior | NOT TESTED | Review recorded timings, memory observations, and pass status |
@@ -28,10 +28,14 @@
 | Self-hosted runner isolation and protected workflow | NOT VERIFIED | Require a dedicated account, runner group and protected main; a branch-local workflow guard alone can be bypassed by modified workflow code |
 | Historical fixture and artifact privacy review | INCOMPLETE | Owner reports historical data was synthetic; a repository inventory cannot independently establish provenance or inspect external copies |
 | Branch protection | NOT VERIFIED | Repository protection API returned HTTP 403 to this session |
-| Production VBA free of test hooks | NOT IMPLEMENTED | Separate test-only controls from production and verify both artifacts |
-| Performance budgets and expanded collision tests | NOT IMPLEMENTED | Agree a target workload and measurable thresholds, then test in desktop Excel |
+| Production VBA free of test hooks | STATIC CHECK PASSED; EXCEL NOT TESTED | Test-only instrumentation is built into a disposable copy; manually test the production artifact |
+| Performance budgets and expanded collision tests | INCOMPLETE | Collision cases are present but unrun; agree a target workload and measurable thresholds, then test in desktop Excel |
 | Test report and human-readable log reviewed | BLOCKED | No desktop Excel run is available |
 | Production release | BLOCKED | Every desktop integration gate must pass |
+
+## Historical inventory
+
+The complete available `main` history contains three campaign workbook versions: the current 5,000-row fixture has mock labels on every row; the two older 162-row versions have no classification column. The owner states those older records were synthetic, but labels or source provenance cannot independently establish that claim. The tracked historical file inventory found only the two workbook files among workbook- and report-like extensions; it does not cover deleted workflow artifacts, downloads, forks, or other external copies.
 
 ## Required desktop evidence record
 

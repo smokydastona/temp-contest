@@ -12,9 +12,6 @@ Private Const OWNER_VERSION As String = "3"
 Private Const PREVIOUS_OWNER_VERSION As String = "2"
 Private Const OWNER_COLUMN As Long = 10
 Private Const OUTPUT_COLUMN_COUNT As Long = 7
-Private Const TEST_STAGE_CELL As String = "J14"
-Private Const TEST_CONFIRM_CELL As String = "J15"
-Private Const TEST_ROLLBACK_CELL As String = "J16"
 
 Private mUpdateInProgress As Boolean
 
@@ -117,17 +114,11 @@ Public Sub UpdateCashierDonationCounts()
                        "Transaction data will not be changed or saved."
     If legacySummary Then
         confirmationText = confirmationText & vbCrLf & vbCrLf & _
-                           "The recognized legacy summary will be replaced; its monetary-reporting column will be removed."
+                           "The recognized legacy summary will be replaced by the current count and dollar totals."
     End If
 
-    If IsTestCancellationRequested() Then
-        confirmed = vbNo
-    ElseIf IsTestConfirmationRequested() Then
-        confirmed = vbYes
-    Else
-        confirmed = MsgBox(confirmationText, vbYesNo Or vbQuestion Or vbDefaultButton2, _
-                           "Confirm donation-count update")
-    End If
+    confirmed = MsgBox(confirmationText, vbYesNo Or vbQuestion Or vbDefaultButton2, _
+                       "Confirm donation-count update")
     If confirmed <> vbYes Then
         dashboard.Range("C12").Value = "Cancelled; no campaign workbook changes made."
         dashboard.Range("C12").Font.Color = RGB(89, 89, 89)
@@ -585,6 +576,13 @@ End Function
 Private Function SheetHasSafeOutputSurface(ByVal ws As Worksheet, _
                                            ByRef failureReason As String) As Boolean
     Dim mergeState As Variant
+    Dim sheetName As Name
+    Dim localName As String
+    Dim owned As Boolean
+    Dim validationCells As Range
+    Dim validationError As Long
+    Dim threadedComments As Object
+    Dim outputLastRow As Long
 
     If ws.ProtectContents Then
         failureReason = "The sheet is protected."
@@ -601,6 +599,60 @@ Private Function SheetHasSafeOutputSurface(ByVal ws As Worksheet, _
     If ws.Comments.Count > 0 Then
         failureReason = "The sheet contains cell comments."
         Exit Function
+    End If
+    On Error Resume Next
+    Err.Clear
+    Set threadedComments = CallByName(ws, "CommentsThreaded", VbGet)
+    If Err.Number <> 0 Then
+        failureReason = "Threaded comments could not be inspected: " & Err.Description
+        Err.Clear
+        On Error GoTo 0
+        Exit Function
+    End If
+    On Error GoTo 0
+    If threadedComments.Count > 0 Then
+        failureReason = "The sheet contains threaded comments."
+        Exit Function
+    End If
+    If ws.Hyperlinks.Count > 0 Or ws.PivotTables.Count > 0 Or ws.QueryTables.Count > 0 Then
+        failureReason = "The sheet contains hyperlinks, pivot tables, or external data."
+        Exit Function
+    End If
+    If ws.Cells.FormatConditions.Count > 0 Then
+        failureReason = "The sheet contains conditional formatting."
+        Exit Function
+    End If
+    On Error Resume Next
+    Err.Clear
+    Set validationCells = ws.Cells.SpecialCells(xlCellTypeAllValidation)
+    validationError = Err.Number
+    Err.Clear
+    On Error GoTo 0
+    If validationError <> 0 And validationError <> 1004 Then
+        failureReason = "The sheet's data validation could not be inspected."
+        Exit Function
+    End If
+    If Not validationCells Is Nothing Then
+        failureReason = "The sheet contains data validation."
+        Exit Function
+    End If
+    owned = (StrComp(CStr(ws.Cells(1, OWNER_COLUMN).Value2), OWNER_MARKER, vbBinaryCompare) = 0)
+    If owned Then outputLastRow = CLng(Val(ws.Cells(4, OWNER_COLUMN).Value2))
+    For Each sheetName In ws.Names
+        localName = LCase$(Mid$(sheetName.Name, InStrRev(sheetName.Name, "!") + 1))
+        If Not owned Or _
+           (localName <> "print_area" And localName <> "print_titles" And _
+            localName <> "_xlnm.print_area" And localName <> "_xlnm.print_titles") Then
+            failureReason = "The sheet contains a sheet-level named range."
+            Exit Function
+        End If
+    Next sheetName
+    If owned Then
+        If ws.PageSetup.PrintArea <> "$A$1:$G$" & CStr(outputLastRow) Or _
+           ws.PageSetup.PrintTitleRows <> "$1:$1" Then
+            failureReason = "The owned sheet's print settings have been changed."
+            Exit Function
+        End If
     End If
     If ws.Shapes.Count > 0 Or ws.ChartObjects.Count > 0 Then
         failureReason = "The sheet contains a shape, chart, or control."
@@ -812,17 +864,13 @@ Private Sub CommitSummary(ByVal sourceBook As Workbook, _
     End If
     hasWorking = True
     working.Name = WORKING_SHEET
-    MaybeFailAtTestPoint "AfterWorkingSheet"
     WriteSummary working, cashierData, cashierCount, donationsCounted, reviewData, _
                  reviewCount, sourceRowsScanned, donationLines, missingCashierCount, _
                  reconciliationCount
-    MaybeFailAtTestPoint "AfterFormatting"
     If Not ValidateOwnedSummary(working, validationFailure) Then
         Err.Raise vbObjectError + 1142, "CommitSummary", _
                   "Staged summary validation failed: " & validationFailure
     End If
-    MaybeFailAtTestPoint "AfterValidation"
-    MaybeFailAtTestPoint "AfterOutputWrite"
 
     If existingSummary Is Nothing Then
         working.Name = SUMMARY_SHEET
@@ -833,16 +881,12 @@ Private Sub CommitSummary(ByVal sourceBook As Workbook, _
 
     existingSummary.Name = BACKUP_SHEET
     hasBackup = True
-    MaybeFailAtTestPoint "AfterBackupRename"
     working.Name = SUMMARY_SHEET
     hasWorking = False
     published = True
-    MaybeFailAtTestPoint "AfterSummaryPublish"
 
     Application.DisplayAlerts = False
-    MaybeFailAtTestPoint "BeforeBackupCleanup"
     Set backup = sourceBook.Worksheets(BACKUP_SHEET)
-    MaybeFailAtTestPoint "DuringBackupDelete"
     backup.Delete
     hasBackup = False
     Err.Clear
@@ -856,10 +900,7 @@ Failed:
     On Error Resume Next
     Err.Clear
     If hasBackup Then
-        If IsTestFailureRequested("Rollback") Then
-            AppendReason rollbackError, "Injected rollback failure; the previous summary remains available as '" & _
-                                         BACKUP_SHEET & "'."
-        ElseIf published Then
+        If published Then
             sourceBook.Worksheets(SUMMARY_SHEET).Name = WORKING_SHEET
             If Err.Number <> 0 Then
                 AppendReason rollbackError, "Could not move the incomplete new summary aside: " & Err.Description
@@ -1062,7 +1103,6 @@ Private Sub FormatSummary(ByVal ws As Worksheet, ByVal cashierCount As Long, _
         .CenterHorizontally = True
         .PrintTitleRows = "$1:$1"
     End With
-    MaybeFailAtTestPoint "DuringFormatting"
 End Sub
 
 Private Function ValidateCashier(ByVal value As Variant, ByRef cashier As String, _
@@ -1533,34 +1573,4 @@ Private Sub AppendReason(ByRef reasonText As String, ByVal reason As String)
     If Len(reason) = 0 Then Exit Sub
     If Len(reasonText) > 0 Then reasonText = reasonText & " "
     reasonText = reasonText & reason
-End Sub
-
-Private Function IsTestCancellationRequested() As Boolean
-    If InStr(1, ThisWorkbook.Name, "-test", vbTextCompare) = 0 Then Exit Function
-    IsTestCancellationRequested = (StrComp(CStr(ThisWorkbook.Worksheets(DASHBOARD_SHEET).Range(TEST_STAGE_CELL).Value2), _
-                                           "TEST_CANCEL", vbBinaryCompare) = 0)
-End Function
-
-Private Function IsTestConfirmationRequested() As Boolean
-    If InStr(1, ThisWorkbook.Name, "-test", vbTextCompare) = 0 Then Exit Function
-    IsTestConfirmationRequested = (StrComp(CStr(ThisWorkbook.Worksheets(DASHBOARD_SHEET).Range(TEST_CONFIRM_CELL).Value2), _
-                                           "TEST_CONFIRM", vbBinaryCompare) = 0)
-End Function
-
-Private Function IsTestFailureRequested(ByVal stage As String) As Boolean
-    If InStr(1, ThisWorkbook.Name, "-test", vbTextCompare) = 0 Then Exit Function
-    If StrComp(stage, "Rollback", vbBinaryCompare) = 0 Then
-        IsTestFailureRequested = (StrComp(CStr(ThisWorkbook.Worksheets(DASHBOARD_SHEET).Range(TEST_ROLLBACK_CELL).Value2), _
-                                          "FAIL_ROLLBACK", vbBinaryCompare) = 0)
-    Else
-        IsTestFailureRequested = (StrComp(CStr(ThisWorkbook.Worksheets(DASHBOARD_SHEET).Range(TEST_STAGE_CELL).Value2), _
-                                          "FAIL_AT:" & stage, vbBinaryCompare) = 0)
-    End If
-End Function
-
-Private Sub MaybeFailAtTestPoint(ByVal stage As String)
-    If IsTestFailureRequested(stage) Then
-        Err.Raise vbObjectError + 1190, "TestFailureInjection", _
-                  "Injected test failure at stage '" & stage & "'."
-    End If
 End Sub

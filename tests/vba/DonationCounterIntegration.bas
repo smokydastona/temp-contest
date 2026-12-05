@@ -59,7 +59,7 @@ Public Sub RunDonationCounterIntegrationTests()
     stateCaptured = True
     dashboard.Columns("J:J").Hidden = True
     dashboard.Range("C14").ClearContents
-    dashboard.Range("J14:J16").ClearContents
+    dashboard.Range("J14:J17").ClearContents
     dashboard.Range(TEST_CONFIRM_CELL).Value2 = "TEST_CONFIRM"
 
     Set sourceBook = Application.Workbooks.Open( _
@@ -128,6 +128,7 @@ Public Sub RunDonationCounterIntegrationTests()
     AssertUnrelatedSheet sourceBook
 
     TestWrongHeaders sourceSheet, cashierColumn, dashboard
+    TestRestoreFailureWarning sourceSheet, cashierColumn, dashboard
     TestDuplicateCandidate sourceBook, dashboard, duplicateFolder, duplicatePath, duplicateBook
     TestTransactionGrouping sourceSheet, dashboard, cashierColumn, descriptionColumn, _
                             amountColumn, quantityColumn
@@ -356,6 +357,18 @@ Private Sub TestTransactionGrouping(ByVal ws As Worksheet, ByVal dashboard As Wo
                    "BAD-GROUP-AMOUNT", DONATION_DESCRIPTION, 0, 1
     ws.Cells(firstRow + 6, idColumn).Value2 = "TEST-BAD-AMOUNT"
     ws.Cells(firstRow + 7, idColumn).Value2 = "TEST-BAD-AMOUNT"
+    AddTransaction ws, firstRow + 8, cashierColumn, descriptionColumn, amountColumn, quantityColumn, _
+                   "BAD-GROUP-OTHER", DONATION_DESCRIPTION, 1, 1
+    AddTransaction ws, firstRow + 9, cashierColumn, descriptionColumn, amountColumn, quantityColumn, _
+                   "OTHER-CASHIER", "Other item", 1, 1
+    ws.Cells(firstRow + 8, idColumn).Value2 = "TEST-OTHER-CONFLICT"
+    ws.Cells(firstRow + 9, idColumn).Value2 = "TEST-OTHER-CONFLICT"
+    AddTransaction ws, firstRow + 10, cashierColumn, descriptionColumn, amountColumn, quantityColumn, _
+                   "BAD-GROUP-DESC", DONATION_DESCRIPTION, 1, 1
+    AddTransaction ws, firstRow + 11, cashierColumn, descriptionColumn, amountColumn, quantityColumn, _
+                   "BAD-GROUP-DESC", "Holiday Food Bank Donation Drive", 1, 1
+    ws.Cells(firstRow + 10, idColumn).Value2 = "TEST-BAD-DESC"
+    ws.Cells(firstRow + 11, idColumn).Value2 = "TEST-BAD-DESC"
 
     RunUpdate dashboard, "Updated"
     Set summary = ws.Parent.Worksheets(SUMMARY_SHEET)
@@ -388,7 +401,7 @@ Private Sub TestTransactionGrouping(ByVal ws As Worksheet, ByVal dashboard As Wo
         End If
     Next rowNumber
     If Not found Then Err.Raise vbObjectError + 2093, "TestTransactionGrouping", "Grouped cashier missing on repeat."
-    ws.Rows(firstRow & ":" & firstRow + 7).ClearContents
+    ws.Rows(firstRow & ":" & firstRow + 11).ClearContents
     RunUpdate dashboard, "Updated"
 End Sub
 
@@ -402,6 +415,8 @@ Private Sub TestLegacyMigration(ByVal sourceBook As Workbook, _
 
     Set summary = sourceBook.Worksheets(SUMMARY_SHEET)
     summary.Cells.ClearContents
+    summary.PageSetup.PrintArea = vbNullString
+    summary.PageSetup.PrintTitleRows = vbNullString
     summary.Cells(1, 1).Value2 = "Cashier"
     summary.Cells(1, 2).Value2 = "Number of Donations"
     summary.Cells(1, 3).Value2 = "Total Donations ($)"
@@ -426,6 +441,20 @@ Private Sub TestWrongHeaders(ByVal sourceSheet As Worksheet, ByVal cashierColumn
                   "A same-name workbook with incorrect headers was accepted."
     End If
     sourceSheet.Cells(1, cashierColumn).Value2 = "Cashier"
+End Sub
+
+Private Sub TestRestoreFailureWarning(ByVal sourceSheet As Worksheet, _
+                                      ByVal cashierColumn As Long, ByVal dashboard As Worksheet)
+    dashboard.Range("J17").Value2 = "FAIL_RESTORE"
+    sourceSheet.Cells(1, cashierColumn).Value2 = "Incorrect Cashier"
+    RunUpdate dashboard, "ERROR:"
+    If InStr(1, CStr(dashboard.Range("C12").Value2), "not a valid campaign source", vbTextCompare) = 0 Or _
+       InStr(1, CStr(dashboard.Range("C12").Value2), "ScreenUpdating could not be restored", vbTextCompare) = 0 Then
+        Err.Raise vbObjectError + 2012, "TestRestoreFailureWarning", _
+                  "The original error and restoration failure were not both reported."
+    End If
+    sourceSheet.Cells(1, cashierColumn).Value2 = "Cashier"
+    dashboard.Range("J17").ClearContents
 End Sub
 
 Private Sub TestDuplicateCandidate(ByVal sourceBook As Workbook, _
@@ -462,6 +491,11 @@ Private Sub TestUnsafeSummaryCollisions(ByVal sourceBook As Workbook, _
     Dim testShape As Shape
     Dim testTable As ListObject
     Dim testChart As ChartObject
+    Dim testComment As Object
+    Dim threadedComments As Object
+    Dim testCache As PivotCache
+    Dim testPivot As PivotTable
+    Dim testQuery As QueryTable
     Dim collisionSheet As Worksheet
     Dim savedAlerts As Boolean
 
@@ -516,6 +550,70 @@ Private Sub TestUnsafeSummaryCollisions(ByVal sourceBook As Workbook, _
     summary.Range("G50").Comment.Delete
     RestoreSummaryValues summary, snapshot
 
+    Set testComment = CallByName(summary.Range("G50"), "AddCommentThreaded", VbMethod, "preserve threaded comment")
+    RunUpdate dashboard, "ERROR:"
+    AssertCollisionReason dashboard, "threaded comments"
+    Set threadedComments = CallByName(summary, "CommentsThreaded", VbGet)
+    If threadedComments.Count <> 1 Then
+        Err.Raise vbObjectError + 2029, "TestUnsafeSummaryCollisions", "Threaded comment was lost."
+    End If
+    testComment.Delete
+
+    summary.Hyperlinks.Add Anchor:=summary.Range("G50"), Address:="https://example.invalid/", _
+                           TextToDisplay:="preserve hyperlink"
+    RunUpdate dashboard, "ERROR:"
+    AssertCollisionReason dashboard, "hyperlinks"
+    If summary.Hyperlinks.Count <> 1 Then
+        Err.Raise vbObjectError + 2025, "TestUnsafeSummaryCollisions", "Hyperlink was lost."
+    End If
+    summary.Hyperlinks(1).Delete
+    summary.Range("G50").ClearContents
+    RestoreSummaryValues summary, snapshot
+
+    summary.Range("G50").Validation.Add Type:=xlValidateList, Formula1:="one,two"
+    RunUpdate dashboard, "ERROR:"
+    AssertCollisionReason dashboard, "data validation"
+    If summary.Range("G50").Validation.Type <> xlValidateList Then
+        Err.Raise vbObjectError + 2026, "TestUnsafeSummaryCollisions", "Data validation was lost."
+    End If
+    summary.Range("G50").Validation.Delete
+
+    summary.Range("G50").FormatConditions.Add Type:=xlCellValue, Operator:=xlGreater, Formula1:="1"
+    RunUpdate dashboard, "ERROR:"
+    AssertCollisionReason dashboard, "conditional formatting"
+    If summary.Range("G50").FormatConditions.Count <> 1 Then
+        Err.Raise vbObjectError + 2027, "TestUnsafeSummaryCollisions", "Conditional formatting was lost."
+    End If
+    summary.Range("G50").FormatConditions.Delete
+
+    summary.Names.Add Name:="PreserveTestName", RefersTo:=summary.Range("G50")
+    RunUpdate dashboard, "ERROR:"
+    AssertCollisionReason dashboard, "sheet-level named range"
+    If summary.Names("PreserveTestName") Is Nothing Then
+        Err.Raise vbObjectError + 2028, "TestUnsafeSummaryCollisions", "Sheet-level name was lost."
+    End If
+    summary.Names("PreserveTestName").Delete
+
+    Set testCache = sourceBook.PivotCaches.Create( _
+        SourceType:=xlDatabase, SourceData:=sourceBook.Worksheets(SOURCE_SHEET).Range("A1").CurrentRegion)
+    Set testPivot = testCache.CreatePivotTable(TableDestination:=summary.Range("K50"), _
+                                               TableName:="PreserveTestPivot")
+    RunUpdate dashboard, "ERROR:"
+    AssertCollisionReason dashboard, "pivot tables"
+    If summary.PivotTables.Count <> 1 Then
+        Err.Raise vbObjectError + 2029, "TestUnsafeSummaryCollisions", "Pivot table was lost."
+    End If
+    testPivot.TableRange2.Clear
+
+    Set testQuery = summary.QueryTables.Add( _
+        Connection:="TEXT;C:\nonexistent-foodbank-test.txt", Destination:=summary.Range("K50"))
+    RunUpdate dashboard, "ERROR:"
+    AssertCollisionReason dashboard, "external data"
+    If summary.QueryTables.Count <> 1 Then
+        Err.Raise vbObjectError + 2029, "TestUnsafeSummaryCollisions", "External data object was lost."
+    End If
+    testQuery.Delete
+
     Set testShape = summary.Shapes.AddShape(msoShapeRectangle, 20, 20, 30, 20)
     RunUpdate dashboard, "ERROR:"
     testShape.Delete
@@ -563,6 +661,13 @@ Private Sub TestUnsafeSummaryCollisions(ByVal sourceBook As Workbook, _
     summary.Unprotect
     Application.DisplayAlerts = savedAlerts
     RestoreSummaryValues summary, snapshot
+End Sub
+
+Private Sub AssertCollisionReason(ByVal dashboard As Worksheet, ByVal expected As String)
+    If InStr(1, CStr(dashboard.Range("C12").Value2), expected, vbTextCompare) = 0 Then
+        Err.Raise vbObjectError + 2029, "AssertCollisionReason", _
+                  "The collision was not rejected for the expected reason: " & expected
+    End If
 End Sub
 
 Private Sub TestFailureRecovery(ByVal sourceBook As Workbook, _
