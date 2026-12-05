@@ -50,7 +50,6 @@ Public Sub UpdateCashierDonationCounts()
     Dim cashiers As Variant
     Dim amounts As Variant
     Dim output As Variant
-    Dim reviewOutput As Variant
     Dim reviewReason As String
     Dim previousScreenUpdating As Boolean
     Dim previousEnableEvents As Boolean
