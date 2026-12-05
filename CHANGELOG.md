@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Replaced the distributed campaign workbook with 5,000 synthetic transactions across 250 mock cashiers; added a reproducible fixture generator.
+- Expanded the synthetic campaign workbook to 5,000 transactions across 250 mock cashiers and added a reproducible fixture generator. Earlier workbook data was also synthetic.
 - Require exact source-to-embedded VBA text equality apart from line endings, and check it on every push and pull request.
 - Accept numbered campaign workbook copies and donation descriptions with dollar-value suffixes; retain review of invalid transaction amounts and ambiguous sources.
 - Replaced monetary summary reporting with donation counts, nonfinancial reconciliation, and actionable review records.

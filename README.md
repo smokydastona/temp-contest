@@ -14,7 +14,7 @@ The donation counter refreshes a **donation-count-only** cashier summary in the 
 
 Open both workbooks in the same desktop Excel session. The macro excludes the control workbook, validates the campaign filename, worksheet, and required headers, rejects duplicate or unsafe candidates, then asks you to confirm the full path before changing the summary. It never saves the campaign workbook. Review the results and save it yourself. See [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md).
 
-For actual use, supply your own authorized source workbook locally, with the expected name or a numbered copy such as `En - Holiday Foodbank Campaign(1).xlsx`. Do not commit real employee or transaction data to this public repository. Replacing the current fixture does not remove any data that may exist in older Git history, clones, or forks.
+Earlier versions of the campaign workbook in Git history also contained synthetic data, not actual cashier data. For actual use, supply your own authorized source workbook locally, with the expected name or a numbered copy such as `En - Holiday Foodbank Campaign(1).xlsx`. Do not commit real employee or transaction data to this public repository.
 
 ## Counting and data handling
 
