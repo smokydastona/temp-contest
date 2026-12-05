@@ -2,26 +2,33 @@
 
 ## Before starting
 
-Use desktop Microsoft Excel on Windows. The campaign workbook must be writable and named exactly `En - Holiday Foodbank Campaign.xlsx`. Keep it as `.xlsx`; the counter remains a separate `.xlsm`.
+Use desktop Microsoft Excel on Windows. The source must be a writable, saved `.xlsx` named exactly `En - Holiday Foodbank Campaign.xlsx`. Keep the counter as a separate `.xlsm`, and open both in the same Excel session.
 
-Follow your organization's macro-security policy. Do not disable macro security globally. If needed, use an organization-approved signed macro or trusted location. Excel Online and mobile Excel are not supported or verified.
+Follow your organization's macro-security policy. Do not disable macro security globally. Excel Online and mobile Excel are not supported or verified.
 
-## Update counts
+## Run the update
 
-1. Open `En - Holiday Foodbank Campaign.xlsx` in Excel.
-2. Open `Foodbank_Donation_Counter.xlsm` in the same Excel session and enable its macro only if permitted by your organization's policy.
+1. Open the campaign workbook and `Foodbank_Donation_Counter.xlsm`.
+2. Enable the counter macro only if your organization's policy permits.
 3. Click **UPDATE DONATION COUNTS**.
-4. Review the `Cashier Donation Summary` sheet in the campaign workbook, including the review section.
-5. Save the campaign workbook yourself when satisfied. The macro never saves it automatically.
+4. Verify the confirmation shows the intended workbook's full path and unsaved-change state. Select **Yes** only if it is the workbook you intend to update; **No** cancels without changing the campaign workbook.
+5. Review `Cashier Donation Summary`, including reconciliation counts and the review section.
+6. Save the campaign workbook manually after review. The macro never saves it.
 
-The counter locates the source by its exact workbook filename; no worksheet selection, data copying, module import, or Developer-menu operation is required. If the source is closed, read-only, or duplicated in the session, follow the error message and correct that condition before retrying.
+The counter excludes itself, enumerates open workbooks, and validates the expected filename, `.xlsx` format, saved full path, `Prioritization` worksheet, and unique required headers. It rejects duplicate filenames, even if they are in different folders, and does not choose the first workbook. A closed source, read-only source, unsaved source, malformed workbook, or ambiguous match is an error; correct the condition and retry.
 
-## Read the refreshed summary
+## Interpret and correct results
 
-`Cashier Donation Summary` contains a cashier-level donation count and dollar total, a grand total, a small campaign-at-a-glance block, and a list of records requiring review. Correct source data only in the original transaction sheet. Click the button again to rebuild the summary from the full current source; corrected records disappear from review on the next refresh.
+The summary shows each cashier's count, a grand count, reconciliation counts, and records requiring review. It does not report donation dollars or financial rankings. Each source row whose normalized description is exactly `Holiday Food Bank Donation` counts once; quantity does not multiply the count. Cashier IDs are normalized for surrounding and repeated whitespace but remain case-sensitive and distinct when their stored identifiers differ.
 
-Every qualifying transaction line counts once even when `Items Quantity` is greater than one. Donation amounts must be greater than zero and exact to cents. Zero, negative, missing, malformed, unsupported, and sub-cent amounts are excluded and flagged; blank cashier identifiers are also flagged. Review entries identify the original worksheet and row and do not alter source transactions.
+Donation lines with a missing or invalid cashier, or an amount that is missing, malformed, zero, negative, unsupported, or has fractions of a cent, are not counted and are listed with a reason and suggested correction. Similar-but-not-exact campaign descriptions, blank descriptions, and malformed descriptions are also listed for review when detected. The review section identifies the source worksheet and row, transaction ID when the source provides one, cashier ID, description, reason, and corrective action. Amounts are used only for validation; no amount field is published.
 
-## If something goes wrong
+Correct the original transaction row, then click the button again. The summary is rebuilt from current source data, so corrected or removed review entries do not accumulate. The source transaction values, formulas, formatting, other worksheets, and save state are not changed by the macro; the summary is an intentional output.
 
-Read the error shown on the counter's status area. Common causes are a closed or duplicate source workbook, a read-only campaign file, protected workbook structure, or missing/ambiguous source headings. No successful message means the refresh did not complete. The source workbook is not automatically saved.
+## Collision, recovery, and errors
+
+The summary is refreshed only if it is empty, has a valid application ownership marker, or matches the exact legacy cashier-summary layout. Unexpected values or formulas anywhere on the sheet, merged cells, tables, comments, shapes, charts, protection, an unsupported ownership marker, or an existing `_DCCRecovery` sheet causes the macro to stop. Do not delete unexpected content to make the macro run. Save a separate copy of the workbook, preserve the affected sheet, and ask the workbook owner to identify the content before retrying.
+
+During an update, the previous summary is temporarily renamed `_DCCRecovery`. If publication fails, the macro attempts to restore it. If automatic recovery fails, the status and error message identify the retained recovery sheet; do not delete either summary or recovery sheet and do not save until the workbook owner has reviewed both. The recovery sheet can be renamed `Cashier Donation Summary` only after confirming the published sheet is the failed/incomplete output and preserving a separate copy.
+
+Read the status and error text in the counter workbook. No successful completion message means you must review the campaign workbook and recovery status before saving. Excel settings are restored to the values captured before the run; if Excel reports a restoration warning, correct that setting before continuing.

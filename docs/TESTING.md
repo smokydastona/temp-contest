@@ -2,23 +2,27 @@
 
 ## Local package checks
 
-Install the pinned dependencies and run:
+Install dependencies and run:
 
 ```text
 python -m pip install -r tests/requirements-excel.txt
 python -m unittest discover -s tests -p "test_*.py" -v
 ```
 
-These standard-library/oletools checks verify ZIP integrity, the campaign workbook's sheet structure, the counter workbook's embedded VBA source, and its single button caption and macro assignment. They do not execute or compile VBA.
+These checks verify ZIP integrity, workbook sheet structure, the blank count-summary template, embedded VBA source, the count-only output contract, and the button caption/action. They do not compile or execute VBA.
 
 ## Desktop Excel integration
 
-The manually dispatched **Excel Integration Tests** workflow uses a dedicated Windows runner with activated desktop Excel and the `self-hosted`, `windows`, and `excel` labels. It checks the assigned button, baseline and repeated refreshes, appending below blank rows, cashier changes, invalid amount review, zero/negative exclusion and correction, a one-record scalar range, an empty donation dataset, protected-output failure handling, restoration of Excel application settings, quantity greater than one, 10,000 synthetic records, summary reconciliation, and preservation of original source values, formulas, number formats, sheet names, and order.
+The manually dispatched **Excel Integration Tests** workflow requires a self-hosted Windows runner labeled `self-hosted`, `windows`, and `excel`, with licensed/activated desktop Excel and an interactive session. It verifies Excel COM startup and an activated Office license, creates disposable workbook copies, and records the commit SHA, workflow run URL, Windows/Excel versions, runner name, and start/finish times.
 
-The test macro opens disposable copies and closes the campaign copy without saving. The workflow uploads `excel-integration-report.json` and the run log as `excel-integration-results`, then removes its temporary workbook copies. Review the uploaded report and log; a green workflow result alone is not a release approval.
+The VBA harness uses the actual assigned button and independently computes expected counts from the source sheet. It covers exact and near-match descriptions; whitespace and cashier identity; missing cashier and invalid amounts; quantity handling; repeated execution; appended rows after gaps; corrections; duplicate same-name workbooks; wrong headers; cancellation; unrelated summary collisions; staged failure/rollback; source-data preservation; and large synthetic loads. Workbook copies are closed without saving. Test controls are enabled only when the control workbook filename contains `-test`.
 
-The runner must be dedicated to trusted manual workflow runs, have a logged-in interactive Windows desktop session, and use licensed, activated Excel. Configure **Trust access to the VBA project object model** for the test harness as required by the Devkit. Do not use this runner for untrusted pull requests or while a user has unsaved Excel work open. Never disable macro security globally.
+The workflow retains the Devkit JSON report, human-readable log, and run metadata as an artifact even on failure. Review all three. Do not run this workflow on untrusted pull requests or while a user has unsaved Excel work open. Configure **Trust access to the VBA project object model** only in the dedicated test environment if the harness requires it; do not disable macro security globally or modify Trust Center settings automatically.
 
-## Current evidence
+## Evidence boundary
 
-The local package/source tests pass. No Excel integration run is recorded, and runner enumeration is denied to this session. The VBA has not been compiled or executed in desktop Excel; see the release checklist before describing the product as verified.
+Local package tests establish structural facts only. A passing static test is not evidence that VBA compiles or that functional, preservation, dialog, rollback, performance, or failure-recovery behavior works. This environment has no desktop Excel; no successful integration run or reviewed report is available. See `docs/RELEASE_CHECKLIST.md`.
+
+## VBA source module
+
+`Foodbank_Donation_Counter.bas` is authoritative. After changing it, run `python scripts/sync_embedded_vba.py`, then rerun the local package tests. The synchronizer preserves workbook package parts and button assignment but does not compile VBA or validate P-code.

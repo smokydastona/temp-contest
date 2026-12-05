@@ -1,34 +1,36 @@
 # Foodbank Donation Counter
 
-The donation counter refreshes the cashier summary in the original campaign workbook using a separate, macro-enabled control workbook.
+The donation counter refreshes a **donation-count-only** cashier summary in the campaign workbook from a separate macro-enabled control workbook.
 
-## Status
+## Release status
 
-**Implemented; not yet production-verified in desktop Microsoft Excel.** The VBA source and embedded module source are synchronized, and the workbook-package checks pass. The Excel integration workflow has no recorded run, and this session cannot inspect the repository's self-hosted runner or run licensed desktop Excel. Do not treat the counter as release-ready until the release checks in [`docs/RELEASE_CHECKLIST.md`](docs/RELEASE_CHECKLIST.md) pass and the uploaded report has been reviewed.
+**NOT APPROVED FOR PRODUCTION RELEASE — DESKTOP EXCEL VERIFICATION OUTSTANDING.** Local package checks do not prove that VBA compiles or that the button, update, rollback, and preservation behavior work in licensed desktop Excel. Release requires a successful manually dispatched run and review of its uploaded report.
 
-## Workbooks and operating flow
+## Workbooks and usage
 
-- `En - Holiday Foodbank Campaign.xlsx` is the original transaction workbook. Keep it as `.xlsx`.
-- `Foodbank_Donation_Counter.xlsm` is the separate control workbook with the **UPDATE DONATION COUNTS** button.
-- `Foodbank_Donation_Counter.bas` is the readable VBA source for inspection and export.
+- `En - Holiday Foodbank Campaign.xlsx` is the source transaction workbook. Keep it as `.xlsx`.
+- `Foodbank_Donation_Counter.xlsm` is the separate control workbook. Its single prominent button is **UPDATE DONATION COUNTS**.
+- `Foodbank_Donation_Counter.bas` is the authoritative VBA source.
 
-Open the original campaign workbook and the counter workbook in the same desktop Excel session, enable the macro through your organization's approved policy, then click the button. The macro finds the campaign workbook by its expected filename, refreshes `Cashier Donation Summary`, and does not save the campaign workbook. Review the summary and save the original workbook yourself. See [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md).
+Open both workbooks in the same desktop Excel session. The macro excludes the control workbook, validates the campaign filename, worksheet, and required headers, rejects duplicate or unsafe candidates, then asks you to confirm the full path before changing the summary. It never saves the campaign workbook. Review the results and save it yourself. See [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md).
 
-## Counting rules
+## Counting and data handling
 
-Each row whose trimmed, case-insensitive `Item Description` begins with `Holiday Food Bank Donation` is one donation line, regardless of `Items Quantity`. Its `Subtotal of Transactions $` is counted once. Cashier totals are aggregated dynamically; the grand total reconciles to the cashier rows.
+Only a trimmed, case-insensitive exact `Item Description` value of `Holiday Food Bank Donation` qualifies. One source line counts as one donation; `Items Quantity` is not used. Cashier IDs are trimmed and internal whitespace is normalized, while case distinctions and leading-zero text IDs remain distinct.
 
-Donation amounts must be numeric, positive, and exact to cents. Zero, negative, missing, malformed, unsupported, or sub-cent amounts are excluded from totals and shown in the review section with an explanation. A missing cashier also requires review. No return policy is inferred from report metadata.
+The published summary contains cashier donation counts, nonfinancial reconciliation counts, and review-required records; it has no monetary totals or financial KPIs. Amounts are validated internally and never reported. Invalid donation lines and ambiguous or malformed records are visible in the review section with source row, reason, and corrective action. Source transaction cells are not modified.
+
+The summary sheet uses an ownership marker, version, and output fingerprint. Existing content is only replaceable when the sheet is empty, marked and structurally valid, or matches the narrowly recognized legacy layout after explicit confirmation. Unexpected content, formulas, merges, tables, comments, shapes, or recovery-sheet collisions stop the update. A previous summary is retained as a recovery sheet during publication and restored if a later stage fails.
 
 ## Development and verification
 
-Run package/source checks with:
+Install test dependencies and run package/source checks:
 
 ```text
 python -m pip install -r tests/requirements-excel.txt
 python -m unittest discover -s tests -p "test_*.py" -v
 ```
 
-The package synchronizer is available as `python scripts/sync_embedded_vba.py`. It updates the embedded VBA **source stream** while preserving the existing workbook package and button. It does not compile or regenerate VBA P-code. Static checks are not a substitute for opening the workbook in desktop Excel and running the integration workflow.
+`scripts/sync_embedded_vba.py` embeds the `.bas` source in the existing workbook and verifies the extracted source. It can extend the module stream within the workbook's existing compound-file FAT capacity. It does not compile or regenerate VBA P-code.
 
-The manually dispatched **Excel Integration Tests** workflow requires a dedicated, licensed Windows Excel runner labeled `self-hosted`, `windows`, and `excel`. See [`tests/README.md`](tests/README.md) and [`docs/TESTING.md`](docs/TESTING.md).
+The manually dispatched **Excel Integration Tests** workflow requires a dedicated Windows runner labeled `self-hosted`, `windows`, and `excel`, licensed and activated desktop Excel, and a logged-in interactive session. See [`tests/README.md`](tests/README.md), [`docs/TESTING.md`](docs/TESTING.md), and [`docs/RELEASE_CHECKLIST.md`](docs/RELEASE_CHECKLIST.md).

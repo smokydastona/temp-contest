@@ -3,224 +3,237 @@ Option Explicit
 Private Const SOURCE_WORKBOOK As String = "En - Holiday Foodbank Campaign.xlsx"
 Private Const SOURCE_SHEET As String = "Prioritization"
 Private Const SUMMARY_SHEET As String = "Cashier Donation Summary"
-Private Const DONATION_TEXT As String = "Holiday Food Bank Donation"
-Private Const TEST_CASHIER As String = "ZZZ_TEST_COUNTER"
+Private Const RECOVERY_SHEET As String = "_DCCRecovery"
+Private Const WORKING_SHEET As String = "_DCCWorking"
+Private Const DONATION_DESCRIPTION As String = "Holiday Food Bank Donation"
+Private Const TEST_STAGE_CELL As String = "J14"
+Private Const TEST_CONFIRM_CELL As String = "J15"
+Private Const TEST_ROLLBACK_CELL As String = "J16"
 
 Public Sub RunDonationCounterIntegrationTests()
     Dim sourceBook As Workbook
     Dim sourceSheet As Worksheet
     Dim dashboard As Worksheet
-    Dim expectedCounts As Object
-    Dim expectedAmounts As Object
+    Dim counts As Object
     Dim originalValues As Variant
     Dim originalFormulas As Variant
-    Dim originalNumberFormats As Variant
+    Dim originalFormats() As Variant
+    Dim originalNames() As String
+    Dim lastRow As Long
+    Dim lastColumn As Long
     Dim originalLastRow As Long
     Dim originalLastColumn As Long
     Dim cashierColumn As Long
     Dim descriptionColumn As Long
     Dim amountColumn As Long
     Dim quantityColumn As Long
-    Dim sourceRow As Long
-    Dim targetCashier As String
-    Dim keys As Variant
-    Dim expectedDonations As Long
+    Dim testRow As Long
+    Dim summarySnapshot As Variant
+    Dim duplicateBook As Workbook
+    Dim duplicateFolder As String
+    Dim duplicatePath As String
+    Dim hiddenSheet As Worksheet
     Dim expectedReviews As Long
-    Dim expectedSheetCount As Long
-    Dim expectedDollars As Currency
-    Dim syntheticFirstRow As Long
-    Dim summaryExisted As Boolean
-    Dim failureMessage As String
-    Dim expectedReason As String
-    Dim originalSheetNames() As String
+    Dim expectedLines As Long
+    Dim expectedMissingCashier As Long
+    Dim originalReviewCount As Long
+    Dim stage As Variant
+    Dim stages As Variant
+    Dim failureText As String
     Dim sheetIndex As Long
-    Dim snapshotRow As Long
-    Dim snapshotColumn As Long
+    Dim rowIndex As Long
+    Dim columnIndex As Long
+    Dim oldScreenUpdating As Boolean
+    Dim oldEnableEvents As Boolean
+    Dim oldDisplayAlerts As Boolean
+    Dim oldCalculation As XlCalculation
+    Dim stateCaptured As Boolean
 
     On Error GoTo Failed
     Set dashboard = ThisWorkbook.Worksheets("Dashboard")
+    oldScreenUpdating = Application.ScreenUpdating
+    oldEnableEvents = Application.EnableEvents
+    oldDisplayAlerts = Application.DisplayAlerts
+    oldCalculation = Application.Calculation
+    stateCaptured = True
+    dashboard.Columns("J:J").Hidden = True
     dashboard.Range("C14").ClearContents
+    dashboard.Range("J14:J16").ClearContents
+    dashboard.Range(TEST_CONFIRM_CELL).Value2 = "TEST_CONFIRM"
 
     Set sourceBook = Application.Workbooks.Open( _
         Filename:=ThisWorkbook.Path & Application.PathSeparator & SOURCE_WORKBOOK, _
         UpdateLinks:=0, ReadOnly:=False, AddToMru:=False)
     Set sourceSheet = sourceBook.Worksheets(SOURCE_SHEET)
+    lastRow = LastUsedRow(sourceSheet)
+    lastColumn = LastUsedColumn(sourceSheet)
+    originalLastRow = lastRow
+    originalLastColumn = lastColumn
+    cashierColumn = FindHeaderColumn(sourceSheet, lastColumn, "Cashier")
+    descriptionColumn = FindHeaderColumn(sourceSheet, lastColumn, "Item Description")
+    amountColumn = FindHeaderColumn(sourceSheet, lastColumn, "Subtotal of Transactions $")
+    quantityColumn = FindHeaderColumn(sourceSheet, lastColumn, "Items Quantity")
+    If cashierColumn = 0 Or descriptionColumn = 0 Or amountColumn = 0 Then
+        Err.Raise vbObjectError + 2000, "RunDonationCounterIntegrationTests", _
+                  "The disposable source workbook is missing a required header."
+    End If
 
-    originalLastRow = LastUsedRow(sourceSheet)
-    originalLastColumn = LastUsedColumn(sourceSheet)
+    ReDim originalNames(1 To sourceBook.Worksheets.Count + 1)
+    For sheetIndex = 1 To sourceBook.Worksheets.Count
+        originalNames(sheetIndex) = sourceBook.Worksheets(sheetIndex).Name
+    Next sheetIndex
+    Set hiddenSheet = sourceBook.Worksheets.Add(After:=sourceBook.Worksheets(sourceBook.Worksheets.Count))
+    hiddenSheet.Name = "Unrelated Test Sheet"
+    hiddenSheet.Range("A1").Value2 = "preserve this"
+    hiddenSheet.Range("A2").Formula = "=1+1"
+    hiddenSheet.Visible = xlSheetVeryHidden
+    originalNames(UBound(originalNames)) = hiddenSheet.Name
+
+    CalculateExpected sourceSheet, cashierColumn, descriptionColumn, amountColumn, _
+                      counts, expectedReviews, expectedLines, expectedMissingCashier
+    RunUpdate dashboard, "Updated"
+    AssertSummary sourceBook, counts, expectedReviews, expectedLines, _
+                  expectedMissingCashier
+    AssertWorksheetOrder sourceBook, originalNames
+    AssertUnrelatedSheet sourceBook
+
+    TestWrongHeaders sourceSheet, cashierColumn, dashboard
+    TestDuplicateCandidate sourceBook, dashboard, duplicateFolder, duplicatePath, duplicateBook
+
+    testRow = LastUsedRow(sourceSheet) + 4
+    AddTransaction sourceSheet, testRow, cashierColumn, descriptionColumn, _
+                    amountColumn, quantityColumn, " 00123  ", DONATION_DESCRIPTION, 2, 2
+    AddTransaction sourceSheet, testRow + 1, cashierColumn, descriptionColumn, _
+                    amountColumn, quantityColumn, "case-id", DONATION_DESCRIPTION, 1, 1
+    AddTransaction sourceSheet, testRow + 2, cashierColumn, descriptionColumn, _
+                    amountColumn, quantityColumn, "CASE-ID", DONATION_DESCRIPTION, 1, 1
+    AddTransaction sourceSheet, testRow + 3, cashierColumn, descriptionColumn, _
+                    amountColumn, quantityColumn, "SIMILAR", "Holiday Food Bank Donation Drive", 3, 1
+    AddTransaction sourceSheet, testRow + 4, cashierColumn, descriptionColumn, _
+                    amountColumn, quantityColumn, vbNullString, DONATION_DESCRIPTION, 1, 1
+    AddTransaction sourceSheet, testRow + 5, cashierColumn, descriptionColumn, _
+                    amountColumn, quantityColumn, "BAD-AMOUNT", DONATION_DESCRIPTION, 0, 1
+    sourceSheet.Cells(testRow + 5, amountColumn).Value2 = "not-a-number"
+    AddTransaction sourceSheet, testRow + 6, cashierColumn, descriptionColumn, _
+                    amountColumn, quantityColumn, "BLANK-DESCRIPTION", vbNullString, 2, 1
+    sourceSheet.Cells(testRow + 7, cashierColumn).Value = CVErr(xlErrNA)
+    sourceSheet.Cells(testRow + 7, descriptionColumn).Value2 = DONATION_DESCRIPTION
+    sourceSheet.Cells(testRow + 7, amountColumn).Value2 = 1
+    sourceSheet.Cells(testRow + 8, cashierColumn).Value2 = "BAD-DESCRIPTION"
+    sourceSheet.Cells(testRow + 8, descriptionColumn).Value = CVErr(xlErrNA)
+    sourceSheet.Cells(testRow + 8, amountColumn).Value2 = 1
+    sourceSheet.Cells(testRow + 9, cashierColumn).Value2 = "ZERO-AMOUNT"
+    sourceSheet.Cells(testRow + 9, descriptionColumn).Value2 = DONATION_DESCRIPTION
+    sourceSheet.Cells(testRow + 9, amountColumn).Value2 = 0
+    sourceSheet.Cells(testRow + 10, cashierColumn).Value2 = "NEGATIVE-AMOUNT"
+    sourceSheet.Cells(testRow + 10, descriptionColumn).Value2 = DONATION_DESCRIPTION
+    sourceSheet.Cells(testRow + 10, amountColumn).Value2 = -1
+    AddTransaction sourceSheet, testRow + 11, cashierColumn, descriptionColumn, _
+                   amountColumn, quantityColumn, "TWO   SPACES", _
+                   "  Holiday Food Bank Donation  ", 1.5, 1
+    AddTransaction sourceSheet, testRow + 12, cashierColumn, descriptionColumn, _
+                   amountColumn, quantityColumn, "CASE-VARIATION", _
+                   "holiday food bank donation", 1, 1
+    AddTransaction sourceSheet, testRow + 13, cashierColumn, descriptionColumn, _
+                   amountColumn, quantityColumn, "NUMERIC-DESCRIPTION", 123, 1, 1
+    AddTransaction sourceSheet, testRow + 14, cashierColumn, descriptionColumn, _
+                   amountColumn, quantityColumn, "BOOLEAN-AMOUNT", DONATION_DESCRIPTION, True, 1
+    AddTransaction sourceSheet, testRow + 15, cashierColumn, descriptionColumn, _
+                   amountColumn, quantityColumn, ChrW(&HE9) & ChrW(&H8D27), _
+                   DONATION_DESCRIPTION, 1, 1
+    AddTransaction sourceSheet, testRow + 16, cashierColumn, descriptionColumn, _
+                   amountColumn, quantityColumn, String$(256, "Z"), DONATION_DESCRIPTION, 1, 1
+    AddTransaction sourceSheet, testRow + 17, cashierColumn, descriptionColumn, _
+                   amountColumn, quantityColumn, "FRACTIONAL-CENT", DONATION_DESCRIPTION, 1.005, 1
+    sourceSheet.Cells(testRow + 18, cashierColumn).Value2 = "MISSING-AMOUNT"
+    sourceSheet.Cells(testRow + 18, descriptionColumn).Value2 = DONATION_DESCRIPTION
+    sourceSheet.Cells(testRow + 19, cashierColumn).Value2 = "ERROR-AMOUNT"
+    sourceSheet.Cells(testRow + 19, descriptionColumn).Value2 = DONATION_DESCRIPTION
+    sourceSheet.Cells(testRow + 19, amountColumn).Value = CVErr(xlErrDiv0)
+
+    CalculateExpected sourceSheet, cashierColumn, descriptionColumn, amountColumn, _
+                      counts, expectedReviews, expectedLines, expectedMissingCashier
+    RunUpdate dashboard, "Updated"
+    AssertSummary sourceBook, counts, expectedReviews, expectedLines, _
+                  expectedMissingCashier
+    AssertReviewReason sourceBook.Worksheets(SUMMARY_SHEET), "Cashier identifier is blank"
+    AssertReviewReason sourceBook.Worksheets(SUMMARY_SHEET), "malformed"
+    AssertReviewReason sourceBook.Worksheets(SUMMARY_SHEET), "must be greater than zero"
+    AssertReviewReason sourceBook.Worksheets(SUMMARY_SHEET), "fractions of a cent"
+    AssertReviewReason sourceBook.Worksheets(SUMMARY_SHEET), "Donation amount is blank"
+    AssertReviewReason sourceBook.Worksheets(SUMMARY_SHEET), "Excel error"
+
+    AddTransaction sourceSheet, testRow + 20, cashierColumn, descriptionColumn, _
+                    amountColumn, quantityColumn, "LATE-APPEND", DONATION_DESCRIPTION, 4, 2
+    CalculateExpected sourceSheet, cashierColumn, descriptionColumn, amountColumn, _
+                      counts, expectedReviews, expectedLines, expectedMissingCashier
+    RunUpdate dashboard, "Updated"
+    AssertSummary sourceBook, counts, expectedReviews, expectedLines, _
+                  expectedMissingCashier
+
+    sourceSheet.Cells(testRow, cashierColumn).Value2 = "MOVED-ID"
+    sourceSheet.Cells(testRow + 4, cashierColumn).Value2 = "FIXED-MISSING"
+    sourceSheet.Cells(testRow + 5, amountColumn).Value2 = 2.25
+    sourceSheet.Cells(testRow + 7, cashierColumn).Value2 = "FIXED-ERROR-ID"
+    sourceSheet.Cells(testRow + 8, descriptionColumn).Value2 = DONATION_DESCRIPTION
+    sourceSheet.Cells(testRow + 9, amountColumn).Value2 = 0.5
+    sourceSheet.Cells(testRow + 10, amountColumn).Value2 = 1.25
+    sourceSheet.Cells(testRow + 17, amountColumn).Value2 = 1.01
+    sourceSheet.Cells(testRow + 18, amountColumn).Value2 = 3.75
+    sourceSheet.Cells(testRow + 19, amountColumn).Value2 = 2.5
+    CalculateExpected sourceSheet, cashierColumn, descriptionColumn, amountColumn, _
+                      counts, expectedReviews, expectedLines, expectedMissingCashier
+    RunUpdate dashboard, "Updated"
+    AssertSummary sourceBook, counts, expectedReviews, expectedLines, _
+                  expectedMissingCashier
+    TestLegacyMigration sourceBook, dashboard, counts, expectedReviews, _
+                        expectedLines, expectedMissingCashier
+    summarySnapshot = SnapshotSummary(sourceBook.Worksheets(SUMMARY_SHEET))
+    RunUpdate dashboard, "Updated"
+    AssertSummary sourceBook, counts, expectedReviews, expectedLines, _
+                  expectedMissingCashier
+
+    TestUnsafeSummaryCollisions sourceBook, dashboard, summarySnapshot
+    TestFailureRecovery sourceBook, dashboard, summarySnapshot
+    TestRollbackFailureRecovery sourceBook, dashboard
+
+    dashboard.Range(TEST_STAGE_CELL).Value2 = "TEST_CANCEL"
+    RunUpdate dashboard, "Cancelled"
+    AssertSnapshot sourceBook.Worksheets(SUMMARY_SHEET), summarySnapshot
+    dashboard.Range(TEST_STAGE_CELL).ClearContents
+
+    duplicateFolder = vbNullString
+    duplicatePath = vbNullString
+    Set duplicateBook = Nothing
+    lastRow = LastUsedRow(sourceSheet)
+    lastColumn = LastUsedColumn(sourceSheet)
     originalValues = sourceSheet.Range(sourceSheet.Cells(1, 1), _
                                        sourceSheet.Cells(originalLastRow, originalLastColumn)).Value2
     originalFormulas = sourceSheet.Range(sourceSheet.Cells(1, 1), _
                                          sourceSheet.Cells(originalLastRow, originalLastColumn)).Formula
-    ReDim originalNumberFormats(1 To originalLastRow, 1 To originalLastColumn)
-    For snapshotRow = 1 To originalLastRow
-        For snapshotColumn = 1 To originalLastColumn
-            originalNumberFormats(snapshotRow, snapshotColumn) = _
-                sourceSheet.Cells(snapshotRow, snapshotColumn).NumberFormat
-        Next snapshotColumn
-    Next snapshotRow
-    cashierColumn = FindHeaderColumn(sourceSheet, originalLastColumn, "Cashier")
-    descriptionColumn = FindHeaderColumn(sourceSheet, originalLastColumn, "Item Description")
-    amountColumn = FindHeaderColumn(sourceSheet, originalLastColumn, "Subtotal of Transactions $")
-    quantityColumn = FindHeaderColumn(sourceSheet, originalLastColumn, "Items Quantity")
-    If cashierColumn = 0 Or descriptionColumn = 0 Or amountColumn = 0 Then
-        Err.Raise vbObjectError + 2000, "RunDonationCounterIntegrationTests", _
-                  "The campaign worksheet is missing a required source heading."
-    End If
-
-    summaryExisted = WorksheetExists(sourceBook, SUMMARY_SHEET)
-    expectedSheetCount = sourceBook.Worksheets.Count
-    If Not summaryExisted Then expectedSheetCount = expectedSheetCount + 1
-    ReDim originalSheetNames(1 To expectedSheetCount)
-    For sheetIndex = 1 To sourceBook.Worksheets.Count
-        originalSheetNames(sheetIndex) = sourceBook.Worksheets(sheetIndex).Name
-    Next sheetIndex
-    If Not summaryExisted Then originalSheetNames(expectedSheetCount) = SUMMARY_SHEET
-
-    Set expectedCounts = CreateObject("Scripting.Dictionary")
-    expectedCounts.CompareMode = vbTextCompare
-    Set expectedAmounts = CreateObject("Scripting.Dictionary")
-    expectedAmounts.CompareMode = vbTextCompare
-    BuildExpected sourceSheet, cashierColumn, descriptionColumn, amountColumn, _
-                  expectedCounts, expectedAmounts, expectedDonations, _
-                  expectedDollars, expectedReviews
-
-    RunAssignedButton dashboard
-    AssertSummary sourceBook, expectedCounts, expectedAmounts, expectedDonations, _
-                  expectedDollars, expectedReviews, 0, expectedSheetCount
-    TestProtectedSummaryFailure sourceBook, dashboard
-
-    RunAssignedButton dashboard
-    AssertSummary sourceBook, expectedCounts, expectedAmounts, expectedDonations, _
-                  expectedDollars, expectedReviews, 0, expectedSheetCount
-
-    sourceRow = originalLastRow + 3
-    sourceSheet.Cells(sourceRow, cashierColumn).Value2 = TEST_CASHIER
-    sourceSheet.Cells(sourceRow, descriptionColumn).Value2 = DONATION_TEXT & " $2"
-    sourceSheet.Cells(sourceRow, amountColumn).Value2 = 2
-    If quantityColumn > 0 Then sourceSheet.Cells(sourceRow, quantityColumn).Value2 = 2
-    AddExpected expectedCounts, expectedAmounts, TEST_CASHIER, CCur(2), _
-                expectedDonations, expectedDollars
-
-    RunAssignedButton dashboard
-    AssertSummary sourceBook, expectedCounts, expectedAmounts, expectedDonations, _
-                  expectedDollars, expectedReviews, 0, expectedSheetCount
-
-    keys = expectedCounts.Keys
-    If expectedCounts.Count = 0 Then
-        Err.Raise vbObjectError + 2001, "RunDonationCounterIntegrationTests", _
-                  "The source contains no cashier to use for reassignment testing."
-    End If
-    targetCashier = CStr(keys(LBound(keys)))
-    sourceSheet.Cells(sourceRow, cashierColumn).Value2 = targetCashier
-    expectedCounts.Remove TEST_CASHIER
-    expectedAmounts.Remove TEST_CASHIER
-    AddExpected expectedCounts, expectedAmounts, targetCashier, CCur(2), _
-                expectedDonations, expectedDollars
-
-    RunAssignedButton dashboard
-    AssertSummary sourceBook, expectedCounts, expectedAmounts, expectedDonations, _
-                  expectedDollars, expectedReviews, 0, expectedSheetCount
-    RunAssignedButton dashboard
-    AssertSummary sourceBook, expectedCounts, expectedAmounts, expectedDonations, _
-                  expectedDollars, expectedReviews, 0, expectedSheetCount
-
-    sourceRow = sourceRow + 3
-    sourceSheet.Cells(sourceRow, cashierColumn).Value2 = "TEST_INVALID"
-    sourceSheet.Cells(sourceRow, descriptionColumn).Value2 = DONATION_TEXT & " $5"
-    sourceSheet.Cells(sourceRow, amountColumn).Value2 = "not-a-number"
-    expectedReviews = expectedReviews + 1
-    expectedReason = "Donation amount text is not a supported decimal amount."
-
-    RunAssignedButton dashboard
-    AssertSummary sourceBook, expectedCounts, expectedAmounts, expectedDonations, _
-                  expectedDollars, expectedReviews, sourceRow, expectedSheetCount, expectedReason
-
-    sourceRow = sourceRow + 1
-    sourceSheet.Cells(sourceRow, cashierColumn).ClearContents
-    sourceSheet.Cells(sourceRow, descriptionColumn).Value2 = DONATION_TEXT & " $0"
-    sourceSheet.Cells(sourceRow, amountColumn).Value2 = 0
-    expectedReviews = expectedReviews + 1
-    RunAssignedButton dashboard
-    AssertSummary sourceBook, expectedCounts, expectedAmounts, expectedDonations, _
-                  expectedDollars, expectedReviews, sourceRow, expectedSheetCount, _
-                  "Cashier identifier is blank"
-    AssertSummary sourceBook, expectedCounts, expectedAmounts, expectedDonations, _
-                  expectedDollars, expectedReviews, sourceRow, expectedSheetCount, _
-                  "Donation amount must be greater than zero"
-
-    sourceSheet.Cells(sourceRow, cashierColumn).Value2 = "TEST_ZERO"
-    RunAssignedButton dashboard
-    AssertSummary sourceBook, expectedCounts, expectedAmounts, expectedDonations, _
-                  expectedDollars, expectedReviews, sourceRow, expectedSheetCount, _
-                  "Donation amount must be greater than zero"
-
-    sourceSheet.Cells(sourceRow + 1, cashierColumn).Value2 = "TEST_NEGATIVE"
-    sourceSheet.Cells(sourceRow + 1, descriptionColumn).Value2 = DONATION_TEXT & " -$1"
-    sourceSheet.Cells(sourceRow + 1, amountColumn).Value2 = -1
-    expectedReviews = expectedReviews + 1
-    RunAssignedButton dashboard
-    AssertSummary sourceBook, expectedCounts, expectedAmounts, expectedDonations, _
-                  expectedDollars, expectedReviews, sourceRow + 1, expectedSheetCount, _
-                  "Donation amount must be greater than zero"
-
-    sourceSheet.Cells(sourceRow - 1, amountColumn).Value2 = 5.25
-    expectedReviews = expectedReviews - 1
-    AddExpected expectedCounts, expectedAmounts, "TEST_INVALID", CCur(5.25), _
-                expectedDonations, expectedDollars
-    RunAssignedButton dashboard
-    AssertSummary sourceBook, expectedCounts, expectedAmounts, expectedDonations, _
-                  expectedDollars, expectedReviews, sourceRow, expectedSheetCount, _
-                  "Donation amount must be greater than zero"
-
-    sourceSheet.Cells(sourceRow, amountColumn).Value2 = 1.5
-    expectedReviews = expectedReviews - 1
-    AddExpected expectedCounts, expectedAmounts, "TEST_ZERO", CCur(1.5), _
-                expectedDonations, expectedDollars
-    RunAssignedButton dashboard
-    AssertSummary sourceBook, expectedCounts, expectedAmounts, expectedDonations, _
-                  expectedDollars, expectedReviews, sourceRow + 1, expectedSheetCount, _
-                  "Donation amount must be greater than zero"
-
-    sourceSheet.Cells(sourceRow + 1, amountColumn).Value2 = 2.25
-    expectedReviews = expectedReviews - 1
-    AddExpected expectedCounts, expectedAmounts, "TEST_NEGATIVE", CCur(2.25), _
-                expectedDonations, expectedDollars
-    RunAssignedButton dashboard
-    AssertSummary sourceBook, expectedCounts, expectedAmounts, expectedDonations, _
-                  expectedDollars, expectedReviews, 0, expectedSheetCount
-
-    sourceSheet.Cells(sourceRow + 2, cashierColumn).Value2 = "TEST_MISSING_AMOUNT"
-    sourceSheet.Cells(sourceRow + 2, descriptionColumn).Value2 = DONATION_TEXT
-    sourceSheet.Cells(sourceRow + 2, amountColumn).ClearContents
-    expectedReviews = expectedReviews + 1
-    RunAssignedButton dashboard
-    AssertSummary sourceBook, expectedCounts, expectedAmounts, expectedDonations, _
-                  expectedDollars, expectedReviews, sourceRow + 2, expectedSheetCount, _
-                  "Donation amount is blank"
-
-    sourceSheet.Cells(sourceRow + 2, amountColumn).Value2 = 3.1
-    expectedReviews = expectedReviews - 1
-    AddExpected expectedCounts, expectedAmounts, "TEST_MISSING_AMOUNT", CCur(3.1), _
-                expectedDonations, expectedDollars
-    RunAssignedButton dashboard
-    AssertSummary sourceBook, expectedCounts, expectedAmounts, expectedDonations, _
-                  expectedDollars, expectedReviews, 0, expectedSheetCount
-
-    syntheticFirstRow = sourceRow + 5
-    AddSyntheticRecords sourceSheet, syntheticFirstRow, 10000, cashierColumn, _
-                        descriptionColumn, amountColumn, quantityColumn, _
-                        expectedCounts, expectedAmounts, expectedDonations, expectedDollars
-    RunAssignedButton dashboard
-    AssertSummary sourceBook, expectedCounts, expectedAmounts, expectedDonations, _
-                  expectedDollars, expectedReviews, sourceRow, expectedSheetCount
-    AssertOriginalData sourceSheet, originalValues, originalFormulas, _
-                       originalNumberFormats, originalLastRow, originalLastColumn
-    AssertWorksheetOrder sourceBook, originalSheetNames
-
+    ReDim originalFormats(1 To originalLastRow, 1 To originalLastColumn)
+    For rowIndex = 1 To originalLastRow
+        For columnIndex = 1 To originalLastColumn
+            originalFormats(rowIndex, columnIndex) = _
+                sourceSheet.Cells(rowIndex, columnIndex).NumberFormat
+        Next columnIndex
+    Next rowIndex
+    TestLargeLoads sourceSheet, cashierColumn, descriptionColumn, amountColumn, _
+                   quantityColumn, dashboard
+    AssertOriginalSource sourceSheet, originalValues, originalFormulas, originalFormats, _
+                        originalLastRow, originalLastColumn
+    AssertWorksheetOrder sourceBook, originalNames
+    AssertUnrelatedSheet sourceBook
     TestSingleAndEmptyDataset sourceBook, sourceSheet, dashboard, cashierColumn, _
-                              descriptionColumn, amountColumn, quantityColumn, _
-                              expectedSheetCount
+                              descriptionColumn, amountColumn, quantityColumn
+
+    If Application.ScreenUpdating <> oldScreenUpdating Or _
+       Application.EnableEvents <> oldEnableEvents Or _
+       Application.DisplayAlerts <> oldDisplayAlerts Or _
+       Application.Calculation <> oldCalculation Then
+        Err.Raise vbObjectError + 2001, "RunDonationCounterIntegrationTests", _
+                  "The final Excel application settings differ from their captured values."
+    End If
 
     sourceBook.Close SaveChanges:=False
     Set sourceBook = Nothing
@@ -228,264 +241,285 @@ Public Sub RunDonationCounterIntegrationTests()
     Exit Sub
 
 Failed:
-    failureMessage = Err.Description
+    failureText = Err.Description
     On Error Resume Next
-    dashboard.Range("C14").Value2 = "FAIL: " & failureMessage
+    If stateCaptured Then
+        Application.ScreenUpdating = oldScreenUpdating
+        Application.EnableEvents = oldEnableEvents
+        Application.Calculation = oldCalculation
+        Application.DisplayAlerts = oldDisplayAlerts
+    End If
+    dashboard.Range("C14").Value2 = "FAIL: " & failureText
+    If Not duplicateBook Is Nothing Then duplicateBook.Close SaveChanges:=False
     If Not sourceBook Is Nothing Then sourceBook.Close SaveChanges:=False
+    If Len(duplicatePath) > 0 And Len(Dir$(duplicatePath)) > 0 Then Kill duplicatePath
+    If Len(duplicateFolder) > 0 And Len(Dir$(duplicateFolder, vbDirectory)) > 0 Then RmDir duplicateFolder
     On Error GoTo 0
-    Err.Raise vbObjectError + 2099, "RunDonationCounterIntegrationTests", failureMessage
+    Err.Raise vbObjectError + 2099, "RunDonationCounterIntegrationTests", failureText
 End Sub
 
-Private Sub AddSyntheticRecords(ByVal ws As Worksheet, ByVal firstRow As Long, _
-                                ByVal recordCount As Long, ByVal cashierColumn As Long, _
-                                ByVal descriptionColumn As Long, ByVal amountColumn As Long, _
-                                ByVal quantityColumn As Long, ByRef counts As Object, _
-                                ByRef amounts As Object, ByRef totalDonations As Long, _
-                                ByRef totalDollars As Currency)
-    Dim cashierValues() As Variant
-    Dim descriptionValues() As Variant
-    Dim amountValues() As Variant
-    Dim quantityValues() As Variant
-    Dim rowIndex As Long
-    Dim cashier As String
-    Dim donationAmount As Currency
-
-    ReDim cashierValues(1 To recordCount, 1 To 1)
-    ReDim descriptionValues(1 To recordCount, 1 To 1)
-    ReDim amountValues(1 To recordCount, 1 To 1)
-    If quantityColumn > 0 Then ReDim quantityValues(1 To recordCount, 1 To 1)
-
-    For rowIndex = 1 To recordCount
-        cashier = "LOAD_" & Format$(((rowIndex - 1) Mod 100) + 1, "000")
-        donationAmount = CCur(((rowIndex - 1) Mod 5) + 1)
-        cashierValues(rowIndex, 1) = cashier
-        descriptionValues(rowIndex, 1) = DONATION_TEXT & " $" & CStr(donationAmount)
-        amountValues(rowIndex, 1) = donationAmount
-        If quantityColumn > 0 Then quantityValues(rowIndex, 1) = 2
-        AddExpected counts, amounts, cashier, donationAmount, totalDonations, totalDollars
-    Next rowIndex
-
-    ws.Cells(firstRow, cashierColumn).Resize(recordCount, 1).Value2 = cashierValues
-    ws.Cells(firstRow, descriptionColumn).Resize(recordCount, 1).Value2 = descriptionValues
-    ws.Cells(firstRow, amountColumn).Resize(recordCount, 1).Value2 = amountValues
-    If quantityColumn > 0 Then
-        ws.Cells(firstRow, quantityColumn).Resize(recordCount, 1).Value2 = quantityValues
-    End If
-End Sub
-
-Private Sub RunAssignedButton(ByVal dashboard As Worksheet)
-    Dim updateButton As Object
-    Dim actionName As String
-    Dim statusText As String
-    Dim screenUpdating As Boolean
-    Dim enableEvents As Boolean
-    Dim calculation As XlCalculation
-    Dim displayAlerts As Boolean
-
-    If dashboard.Buttons.Count <> 1 Then
-        Err.Raise vbObjectError + 2010, "RunAssignedButton", _
-                  "Expected exactly one dashboard update button."
-    End If
-    Set updateButton = dashboard.Buttons(1)
-    actionName = CStr(updateButton.OnAction)
-    If InStr(1, actionName, "UpdateCashierDonationCounts", vbTextCompare) = 0 Then
-        Err.Raise vbObjectError + 2011, "RunAssignedButton", _
-                  "The dashboard button is not assigned to UpdateCashierDonationCounts."
-    End If
-
-    screenUpdating = Application.ScreenUpdating
-    enableEvents = Application.EnableEvents
-    calculation = Application.Calculation
-    displayAlerts = Application.DisplayAlerts
-    Application.Run actionName
-    If Application.ScreenUpdating <> screenUpdating Or _
-       Application.EnableEvents <> enableEvents Or _
-       Application.Calculation <> calculation Or _
-       Application.DisplayAlerts <> displayAlerts Then
-        Err.Raise vbObjectError + 2013, "RunAssignedButton", _
-                  "The update left one or more Excel application settings changed."
-    End If
-    statusText = CStr(dashboard.Range("C12").Value2)
-    If Len(statusText) = 0 Or _
-       InStr(1, statusText, "Last successful update:", vbTextCompare) > 0 Then
-        Err.Raise vbObjectError + 2012, "RunAssignedButton", _
-                  "The dashboard status is empty or duplicates its label: " & statusText
-    End If
-End Sub
-
-Private Sub BuildExpected(ByVal ws As Worksheet, ByVal cashierColumn As Long, _
-                          ByVal descriptionColumn As Long, ByVal amountColumn As Long, _
-                          ByRef counts As Object, ByRef amounts As Object, _
-                          ByRef totalDonations As Long, ByRef totalDollars As Currency, _
-                          ByRef reviewCount As Long)
-    Dim rowNumber As Long
-    Dim lastRow As Long
-    Dim cashier As String
-    Dim description As String
-    Dim donationAmount As Currency
-    Dim amountIsValid As Boolean
-    Dim hasCashier As Boolean
-    Dim hasAmount As Boolean
-
-    lastRow = LastUsedRow(ws)
-    For rowNumber = 2 To lastRow
-        cashier = NormalizeText(ws.Cells(rowNumber, cashierColumn).Value2)
-        description = NormalizeText(ws.Cells(rowNumber, descriptionColumn).Value2)
-        hasCashier = HasCellValue(ws.Cells(rowNumber, cashierColumn).Value2)
-        hasAmount = HasCellValue(ws.Cells(rowNumber, amountColumn).Value2)
-
-        If InStr(1, description, DONATION_TEXT, vbTextCompare) = 1 Then
-            amountIsValid = TryCurrency(ws.Cells(rowNumber, amountColumn).Value2, donationAmount)
-            If Len(cashier) = 0 Or Not amountIsValid Then
-                reviewCount = reviewCount + 1
-            Else
-                AddExpected counts, amounts, cashier, donationAmount, _
-                            totalDonations, totalDollars
-            End If
-        ElseIf Len(description) = 0 And (hasCashier Or hasAmount) Then
-            reviewCount = reviewCount + 1
-        End If
-    Next rowNumber
-End Sub
-
-Private Sub AddExpected(ByRef counts As Object, ByRef amounts As Object, _
-                        ByVal cashier As String, ByVal amount As Currency, _
-                        ByRef totalDonations As Long, ByRef totalDollars As Currency)
-    If Not counts.Exists(cashier) Then
-        counts.Add cashier, CLng(0)
-        amounts.Add cashier, CCur(0)
-    End If
-    counts(cashier) = CLng(counts(cashier)) + 1
-    amounts(cashier) = CCur(amounts(cashier)) + amount
-    totalDonations = totalDonations + 1
-    totalDollars = totalDollars + amount
-End Sub
-
-Private Sub AssertSummary(ByVal sourceBook As Workbook, ByVal expectedCounts As Object, _
-                          ByVal expectedAmounts As Object, ByVal expectedDonations As Long, _
-                          ByVal expectedDollars As Currency, ByVal expectedReviews As Long, _
-                          ByVal expectedReviewRow As Long, ByVal expectedSheetCount As Long, _
-                          Optional ByVal expectedReason As String = "")
+Private Sub TestLegacyMigration(ByVal sourceBook As Workbook, _
+                                ByVal dashboard As Worksheet, _
+                                ByVal counts As Object, _
+                                ByVal expectedReviews As Long, _
+                                ByVal expectedLines As Long, _
+                                ByVal expectedMissingCashier As Long)
     Dim summary As Worksheet
-    Dim seen As Object
-    Dim cashier As String
-    Dim rowNumber As Long
-    Dim grandTotalRow As Long
-    Dim reviewTitleRow As Long
-    Dim reviewStartRow As Long
-    Dim lastRow As Long
-    Dim actualReviews As Long
-    Dim foundReviewRow As Boolean
-    Dim previousCashier As String
-    Dim key As Variant
 
     Set summary = sourceBook.Worksheets(SUMMARY_SHEET)
-    If StrComp(CStr(summary.Cells(1, 1).Value2), "Cashier", vbTextCompare) <> 0 Or _
-       StrComp(CStr(summary.Cells(1, 2).Value2), "Number of Donations", vbTextCompare) <> 0 Or _
-       StrComp(CStr(summary.Cells(1, 3).Value2), "Total Donations ($)", vbTextCompare) <> 0 Then
-        Err.Raise vbObjectError + 2020, "AssertSummary", "Summary headers do not match."
-    End If
+    summary.Cells.ClearContents
+    summary.Cells(1, 1).Value2 = "Cashier"
+    summary.Cells(1, 2).Value2 = "Number of Donations"
+    summary.Cells(1, 3).Value2 = "Total Donations ($)"
+    summary.Cells(2, 1).Value2 = "LEGACY"
+    summary.Cells(2, 2).Value2 = 1
+    summary.Cells(2, 3).Value2 = 10
+    summary.Cells(3, 1).Value2 = "Grand Total"
+    summary.Cells(3, 2).Value2 = 1
+    summary.Cells(3, 3).Value2 = 10
+    RunUpdate dashboard, "Updated"
+    AssertSummary sourceBook, counts, expectedReviews, expectedLines, _
+                  expectedMissingCashier
+End Sub
 
-    grandTotalRow = FindLabel(summary, "Grand Total")
-    If grandTotalRow = 0 Then
-        Err.Raise vbObjectError + 2021, "AssertSummary", "Grand Total row is missing."
+Private Sub TestWrongHeaders(ByVal sourceSheet As Worksheet, ByVal cashierColumn As Long, _
+                             ByVal dashboard As Worksheet)
+    sourceSheet.Cells(1, cashierColumn).Value2 = "Incorrect Cashier"
+    RunUpdate dashboard, "ERROR:"
+    If InStr(1, CStr(dashboard.Range("C12").Value2), _
+             "not a valid campaign source", vbTextCompare) = 0 Then
+        Err.Raise vbObjectError + 2010, "TestWrongHeaders", _
+                  "A same-name workbook with incorrect headers was accepted."
     End If
-    Set seen = CreateObject("Scripting.Dictionary")
-    seen.CompareMode = vbTextCompare
-    For rowNumber = 2 To grandTotalRow - 1
-        cashier = NormalizeText(summary.Cells(rowNumber, 1).Value2)
-        If Len(cashier) > 0 Then
-            If Not expectedCounts.Exists(cashier) Then
-                Err.Raise vbObjectError + 2022, "AssertSummary", _
-                          "Unexpected cashier in summary: " & cashier
-            End If
-            If seen.Exists(cashier) Then
-                Err.Raise vbObjectError + 2023, "AssertSummary", _
-                          "Duplicate cashier in summary: " & cashier
-            End If
-            If Len(previousCashier) > 0 And _
-               StrComp(previousCashier, cashier, vbTextCompare) > 0 Then
-                Err.Raise vbObjectError + 2036, "AssertSummary", _
-                          "Cashiers are not sorted consistently."
-            End If
-            previousCashier = cashier
-            seen.Add cashier, True
-            If CLng(summary.Cells(rowNumber, 2).Value2) <> CLng(expectedCounts(cashier)) Then
-                Err.Raise vbObjectError + 2024, "AssertSummary", _
-                          "Donation count mismatch for cashier " & cashier
-            End If
-            If CCur(summary.Cells(rowNumber, 3).Value2) <> CCur(expectedAmounts(cashier)) Then
-                Err.Raise vbObjectError + 2025, "AssertSummary", _
-                          "Donation dollars mismatch for cashier " & cashier
-            End If
+    sourceSheet.Cells(1, cashierColumn).Value2 = "Cashier"
+End Sub
+
+Private Sub TestDuplicateCandidate(ByVal sourceBook As Workbook, _
+                                   ByVal dashboard As Worksheet, _
+                                   ByRef duplicateFolder As String, _
+                                   ByRef duplicatePath As String, _
+                                   ByRef duplicateBook As Workbook)
+    duplicateFolder = Environ$("TEMP") & Application.PathSeparator & _
+                      "foodbank-duplicate-" & Format$(Now, "yyyymmddhhnnss") & _
+                      CStr(Int(Timer * 100))
+    MkDir duplicateFolder
+    duplicatePath = duplicateFolder & Application.PathSeparator & SOURCE_WORKBOOK
+    sourceBook.SaveCopyAs duplicatePath
+    Set duplicateBook = Application.Workbooks.Open( _
+        Filename:=duplicatePath, UpdateLinks:=0, ReadOnly:=False, AddToMru:=False)
+    RunUpdate dashboard, "ERROR:"
+    If InStr(1, CStr(dashboard.Range("C12").Value2), _
+             "More than one open workbook", vbTextCompare) = 0 Then
+        Err.Raise vbObjectError + 2011, "TestDuplicateCandidate", _
+                  "Two same-name campaign workbooks were not rejected."
+    End If
+    duplicateBook.Close SaveChanges:=False
+    Set duplicateBook = Nothing
+    Kill duplicatePath
+    RmDir duplicateFolder
+    duplicatePath = vbNullString
+    duplicateFolder = vbNullString
+End Sub
+
+Private Sub TestUnsafeSummaryCollisions(ByVal sourceBook As Workbook, _
+                                        ByVal dashboard As Worksheet, _
+                                        ByVal snapshot As Variant)
+    Dim summary As Worksheet
+    Dim testShape As Shape
+    Dim testTable As ListObject
+    Dim testChart As ChartObject
+    Dim collisionSheet As Worksheet
+    Dim savedAlerts As Boolean
+
+    Set summary = sourceBook.Worksheets(SUMMARY_SHEET)
+    summary.Range("A1:C1").ClearContents
+    summary.Range("D1").Value2 = "preserve D1"
+    RunUpdate dashboard, "ERROR:"
+    If CStr(summary.Range("D1").Value2) <> "preserve D1" Then
+        Err.Raise vbObjectError + 2020, "TestUnsafeSummaryCollisions", _
+                  "Unrelated D1 content was overwritten."
+    End If
+    RestoreSummaryValues summary, snapshot
+
+    summary.Range("A10").Value2 = "preserve A10"
+    RunUpdate dashboard, "ERROR:"
+    If CStr(summary.Range("A10").Value2) <> "preserve A10" Then
+        Err.Raise vbObjectError + 2021, "TestUnsafeSummaryCollisions", _
+                  "Unrelated A10 content was overwritten."
+    End If
+    RestoreSummaryValues summary, snapshot
+
+    summary.Range("G50").Value2 = "preserve G50"
+    RunUpdate dashboard, "ERROR:"
+    If CStr(summary.Range("G50").Value2) <> "preserve G50" Then
+        Err.Raise vbObjectError + 2022, "TestUnsafeSummaryCollisions", _
+                  "Unrelated G50 content was overwritten."
+    End If
+    RestoreSummaryValues summary, snapshot
+
+    summary.Range("G50").Formula = "=1+1"
+    RunUpdate dashboard, "ERROR:"
+    summary.Range("G50").ClearContents
+    RestoreSummaryValues summary, snapshot
+
+    summary.Range("G50:H50").Merge
+    RunUpdate dashboard, "ERROR:"
+    summary.Range("G50:H50").UnMerge
+    RestoreSummaryValues summary, snapshot
+
+    summary.Cells(50, 4).Value2 = "Test"
+    summary.Cells(50, 5).Value2 = "Value"
+    summary.Cells(51, 4).Value2 = "A"
+    summary.Cells(51, 5).Value2 = 1
+    Set testTable = summary.ListObjects.Add(xlSrcRange, summary.Range("D50:E51"), , xlYes)
+    RunUpdate dashboard, "ERROR:"
+    testTable.Delete
+    summary.Range("D50:E51").ClearContents
+    RestoreSummaryValues summary, snapshot
+
+    summary.Range("G50").AddComment "preserve comment"
+    RunUpdate dashboard, "ERROR:"
+    summary.Range("G50").Comment.Delete
+    RestoreSummaryValues summary, snapshot
+
+    Set testShape = summary.Shapes.AddShape(msoShapeRectangle, 20, 20, 30, 20)
+    RunUpdate dashboard, "ERROR:"
+    testShape.Delete
+    RestoreSummaryValues summary, snapshot
+
+    Set testChart = summary.ChartObjects.Add(10, 10, 100, 60)
+    RunUpdate dashboard, "ERROR:"
+    testChart.Delete
+    RestoreSummaryValues summary, snapshot
+
+    summary.Visible = xlSheetHidden
+    RunUpdate dashboard, "ERROR:"
+    summary.Visible = xlSheetVisible
+    RestoreSummaryValues summary, snapshot
+
+    savedAlerts = Application.DisplayAlerts
+    Application.DisplayAlerts = False
+    Set collisionSheet = sourceBook.Worksheets.Add(After:=sourceBook.Worksheets(sourceBook.Worksheets.Count))
+    collisionSheet.Name = RECOVERY_SHEET
+    collisionSheet.Range("A1").Value2 = "preserve recovery collision"
+    RunUpdate dashboard, "ERROR:"
+    If CStr(collisionSheet.Range("A1").Value2) <> _
+       "preserve recovery collision" Then
+        Err.Raise vbObjectError + 2023, "TestUnsafeSummaryCollisions", _
+                  "An existing recovery sheet was overwritten."
+    End If
+    collisionSheet.Delete
+
+    Set collisionSheet = sourceBook.Worksheets.Add(After:=sourceBook.Worksheets(sourceBook.Worksheets.Count))
+    collisionSheet.Name = WORKING_SHEET
+    collisionSheet.Range("A1").Value2 = "preserve working collision"
+    RunUpdate dashboard, "ERROR:"
+    If CStr(collisionSheet.Range("A1").Value2) <> _
+       "preserve working collision" Then
+        Err.Raise vbObjectError + 2024, "TestUnsafeSummaryCollisions", _
+                  "An existing temporary output sheet was overwritten."
+    End If
+    collisionSheet.Delete
+    Application.DisplayAlerts = savedAlerts
+
+    savedAlerts = Application.DisplayAlerts
+    Application.DisplayAlerts = False
+    summary.Protect
+    RunUpdate dashboard, "ERROR:"
+    summary.Unprotect
+    Application.DisplayAlerts = savedAlerts
+    RestoreSummaryValues summary, snapshot
+End Sub
+
+Private Sub TestFailureRecovery(ByVal sourceBook As Workbook, _
+                                ByVal dashboard As Worksheet, _
+                                ByVal snapshot As Variant)
+    Dim stages As Variant
+    Dim stage As Variant
+
+    stages = Array("AfterWorkingSheet", "AfterOutputWrite", "DuringFormatting", _
+                   "AfterFormatting", "AfterValidation", "AfterBackupRename", _
+                   "AfterSummaryPublish", "BeforeBackupCleanup", "DuringBackupDelete")
+    For Each stage In stages
+        dashboard.Range(TEST_STAGE_CELL).Value2 = "FAIL_AT:" & CStr(stage)
+        RunUpdate dashboard, "ERROR:"
+        If WorksheetExists(sourceBook, RECOVERY_SHEET) Or _
+           WorksheetExists(sourceBook, WORKING_SHEET) Then
+            Err.Raise vbObjectError + 2030, "TestFailureRecovery", _
+                      "A temporary recovery/output sheet remained after " & CStr(stage)
         End If
-    Next rowNumber
-    If seen.Count <> expectedCounts.Count Then
-        Err.Raise vbObjectError + 2026, "AssertSummary", _
-                  "The summary is missing one or more cashiers."
-    End If
-    For Each key In expectedCounts.Keys
-        If Not seen.Exists(CStr(key)) Then
-            Err.Raise vbObjectError + 2027, "AssertSummary", _
-                      "Cashier missing from summary: " & CStr(key)
-        End If
-    Next key
+        AssertSnapshot sourceBook.Worksheets(SUMMARY_SHEET), snapshot
+    Next stage
+    dashboard.Range(TEST_STAGE_CELL).ClearContents
+End Sub
 
-    If CLng(summary.Cells(grandTotalRow, 2).Value2) <> expectedDonations Then
-        Err.Raise vbObjectError + 2028, "AssertSummary", "Grand donation count mismatch."
-    End If
-    If CCur(summary.Cells(grandTotalRow, 3).Value2) <> expectedDollars Then
-        Err.Raise vbObjectError + 2029, "AssertSummary", "Grand donation dollars mismatch."
-    End If
-    If CLng(summary.Cells(2, 6).Value2) <> expectedDonations Or _
-       CCur(summary.Cells(3, 6).Value2) <> expectedDollars Or _
-       CLng(summary.Cells(4, 6).Value2) <> expectedCounts.Count Or _
-       CLng(summary.Cells(5, 6).Value2) <> expectedReviews Then
-        Err.Raise vbObjectError + 2035, "AssertSummary", _
-                  "Campaign dashboard KPI values do not match the transaction totals."
+Private Sub TestRollbackFailureRecovery(ByVal sourceBook As Workbook, _
+                                        ByVal dashboard As Worksheet)
+    Dim savedAlerts As Boolean
+
+    dashboard.Range(TEST_STAGE_CELL).Value2 = "FAIL_AT:AfterSummaryPublish"
+    dashboard.Range(TEST_ROLLBACK_CELL).Value2 = "FAIL_ROLLBACK"
+    RunUpdate dashboard, "Update not confirmed:"
+    If Not WorksheetExists(sourceBook, RECOVERY_SHEET) Then
+        Err.Raise vbObjectError + 2040, "TestRollbackFailureRecovery", _
+                  "The previous summary was not retained after injected rollback failure."
     End If
 
-    reviewTitleRow = FindLabel(summary, "Records Requiring Review")
-    If reviewTitleRow = 0 Then
-        Err.Raise vbObjectError + 2030, "AssertSummary", "Review section is missing."
-    End If
-    reviewStartRow = reviewTitleRow + 2
-    lastRow = LastUsedRow(summary)
-    If StrComp(CStr(summary.Cells(reviewStartRow, 1).Value2), _
-               "No records require review.", vbTextCompare) = 0 Then
-        actualReviews = 0
-    Else
-        For rowNumber = reviewStartRow To lastRow
-            If IsNumeric(summary.Cells(rowNumber, 2).Value2) Then
-                actualReviews = actualReviews + 1
-                If StrComp(CStr(summary.Cells(rowNumber, 1).Value2), SOURCE_SHEET, vbBinaryCompare) <> 0 Or _
-                   StrComp(CStr(summary.Cells(rowNumber, 7).Value2), "REVIEW REQUIRED", vbBinaryCompare) <> 0 Then
-                    Err.Raise vbObjectError + 2037, "AssertSummary", _
-                              "A review row has an incorrect source worksheet or status."
-                End If
-                If CLng(summary.Cells(rowNumber, 2).Value2) = expectedReviewRow Then
-                    foundReviewRow = True
-                    If Len(expectedReason) > 0 And _
-                       InStr(1, CStr(summary.Cells(rowNumber, 6).Value2), _
-                             expectedReason, vbTextCompare) = 0 Then
-                        Err.Raise vbObjectError + 2031, "AssertSummary", _
-                                  "The expected specific review reason was not stored."
-                    End If
-                End If
-            End If
-        Next rowNumber
-    End If
-    If actualReviews <> expectedReviews Then
-        Err.Raise vbObjectError + 2032, "AssertSummary", "Review row count mismatch."
-    End If
-    If expectedReviewRow > 0 And Not foundReviewRow Then
-        Err.Raise vbObjectError + 2033, "AssertSummary", _
-                  "The invalid source row is not listed for review."
-    End If
-    If sourceBook.Worksheets.Count <> expectedSheetCount Then
-        Err.Raise vbObjectError + 2034, "AssertSummary", _
-                  "The macro unexpectedly added or removed a worksheet."
-    End If
+    savedAlerts = Application.DisplayAlerts
+    Application.DisplayAlerts = False
+    sourceBook.Worksheets(SUMMARY_SHEET).Name = WORKING_SHEET
+    sourceBook.Worksheets(RECOVERY_SHEET).Name = SUMMARY_SHEET
+    sourceBook.Worksheets(WORKING_SHEET).Delete
+    Application.DisplayAlerts = savedAlerts
+    dashboard.Range("C14").ClearContents
+    dashboard.Range("J14:J16").ClearContents
+    dashboard.Range(TEST_CONFIRM_CELL).Value2 = "TEST_CONFIRM"
+End Sub
+
+Private Sub TestLargeLoads(ByVal ws As Worksheet, ByVal cashierColumn As Long, _
+                           ByVal descriptionColumn As Long, ByVal amountColumn As Long, _
+                           ByVal quantityColumn As Long, ByVal dashboard As Worksheet)
+    Dim firstRow As Long
+    Dim elapsedStart As Single
+    Dim elapsedTenThousand As Double
+    Dim elapsedFiftyThousand As Double
+    Dim memoryBefore As Long
+    Dim memoryAfterTenThousand As Long
+    Dim memoryAfterFiftyThousand As Long
+    Dim counts As Object
+    Dim reviewCount As Long
+    Dim donationLines As Long
+    Dim missingCashierCount As Long
+
+    firstRow = LastUsedRow(ws) + 3
+    memoryBefore = Application.MemoryUsed
+    AddSyntheticRecords ws, firstRow, 10000, cashierColumn, descriptionColumn, _
+                        amountColumn, quantityColumn
+    CalculateExpected ws, cashierColumn, descriptionColumn, amountColumn, _
+                      counts, reviewCount, donationLines, missingCashierCount
+    elapsedStart = Timer
+    RunUpdate dashboard, "Updated"
+    elapsedTenThousand = Timer - elapsedStart
+    If elapsedTenThousand < 0 Then elapsedTenThousand = elapsedTenThousand + 86400
+    AssertSummary ws.Parent, counts, reviewCount, donationLines, missingCashierCount
+    memoryAfterTenThousand = Application.MemoryUsed
+
+    AddSyntheticRecords ws, firstRow + 10002, 40000, cashierColumn, _
+                        descriptionColumn, amountColumn, quantityColumn
+    CalculateExpected ws, cashierColumn, descriptionColumn, amountColumn, _
+                      counts, reviewCount, donationLines, missingCashierCount
+    elapsedStart = Timer
+    RunUpdate dashboard, "Updated"
+    elapsedFiftyThousand = Timer - elapsedStart
+    If elapsedFiftyThousand < 0 Then elapsedFiftyThousand = elapsedFiftyThousand + 86400
+    AssertSummary ws.Parent, counts, reviewCount, donationLines, missingCashierCount
+    memoryAfterFiftyThousand = Application.MemoryUsed
+
+    Debug.Print "LOAD rows=10000 seconds=" & Format$(elapsedTenThousand, "0.00") & _
+                " excel_memory_before=" & CStr(memoryBefore) & _
+                " excel_memory_after=" & CStr(memoryAfterTenThousand)
+    Debug.Print "LOAD rows=50000 seconds=" & Format$(elapsedFiftyThousand, "0.00") & _
+                " excel_memory_after=" & CStr(memoryAfterFiftyThousand)
 End Sub
 
 Private Sub TestSingleAndEmptyDataset(ByVal sourceBook As Workbook, _
@@ -494,121 +528,338 @@ Private Sub TestSingleAndEmptyDataset(ByVal sourceBook As Workbook, _
                                       ByVal cashierColumn As Long, _
                                       ByVal descriptionColumn As Long, _
                                       ByVal amountColumn As Long, _
-                                      ByVal quantityColumn As Long, _
-                                      ByVal expectedSheetCount As Long)
-    Dim expectedCounts As Object
-    Dim expectedAmounts As Object
-    Dim expectedDonations As Long
-    Dim expectedReviews As Long
-    Dim expectedDollars As Currency
+                                      ByVal quantityColumn As Long)
     Dim lastRow As Long
+    Dim lastColumn As Long
+    Dim counts As Object
+    Dim reviews As Long
+    Dim lines As Long
+    Dim missingCashier As Long
+
     lastRow = LastUsedRow(sourceSheet)
-    If lastRow > 2 Then sourceSheet.Rows("3:" & lastRow).Delete
-    sourceSheet.Cells(2, cashierColumn).Value2 = "ONE_LINE"
-    sourceSheet.Cells(2, descriptionColumn).Value2 = DONATION_TEXT & " $2.50"
+    lastColumn = LastUsedColumn(sourceSheet)
+    If lastRow > 2 Then sourceSheet.Rows("3:" & lastRow).ClearContents
+    sourceSheet.Cells(2, cashierColumn).Value2 = "ONE-LINE"
+    sourceSheet.Cells(2, descriptionColumn).Value2 = DONATION_DESCRIPTION
     sourceSheet.Cells(2, amountColumn).Value2 = 2.5
     If quantityColumn > 0 Then sourceSheet.Cells(2, quantityColumn).Value2 = 5
+    CalculateExpected sourceSheet, cashierColumn, descriptionColumn, amountColumn, _
+                      counts, reviews, lines, missingCashier
+    RunUpdate dashboard, "Updated"
+    AssertSummary sourceBook, counts, reviews, lines, missingCashier
 
-    Set expectedCounts = CreateObject("Scripting.Dictionary")
-    expectedCounts.CompareMode = vbTextCompare
-    Set expectedAmounts = CreateObject("Scripting.Dictionary")
-    expectedAmounts.CompareMode = vbTextCompare
-    AddExpected expectedCounts, expectedAmounts, "ONE_LINE", CCur(2.5), _
-                expectedDonations, expectedDollars
-    RunAssignedButton dashboard
-    AssertSummary sourceBook, expectedCounts, expectedAmounts, expectedDonations, _
-                  expectedDollars, 0, 0, expectedSheetCount
-
-    sourceSheet.Rows(2).ClearContents
-    Set expectedCounts = CreateObject("Scripting.Dictionary")
-    expectedCounts.CompareMode = vbTextCompare
-    Set expectedAmounts = CreateObject("Scripting.Dictionary")
-    expectedAmounts.CompareMode = vbTextCompare
-    expectedDonations = 0
-    expectedDollars = 0
-    expectedReviews = 0
-    RunAssignedButton dashboard
-    AssertSummary sourceBook, expectedCounts, expectedAmounts, expectedDonations, _
-                  expectedDollars, expectedReviews, 0, expectedSheetCount
+    sourceSheet.Range(sourceSheet.Cells(2, 1), sourceSheet.Cells(2, lastColumn)).ClearContents
+    CalculateExpected sourceSheet, cashierColumn, descriptionColumn, amountColumn, _
+                      counts, reviews, lines, missingCashier
+    RunUpdate dashboard, "Updated"
+    AssertSummary sourceBook, counts, reviews, lines, missingCashier
 End Sub
 
-Private Sub TestProtectedSummaryFailure(ByVal sourceBook As Workbook, _
-                                        ByVal dashboard As Worksheet)
-    Dim summary As Worksheet
-    Dim beforeValues As Variant
+Private Sub AddSyntheticRecords(ByVal ws As Worksheet, ByVal firstRow As Long, _
+                                ByVal count As Long, ByVal cashierColumn As Long, _
+                                ByVal descriptionColumn As Long, ByVal amountColumn As Long, _
+                                ByVal quantityColumn As Long)
+    Dim cashiers() As Variant
+    Dim descriptions() As Variant
+    Dim amounts() As Variant
+    Dim quantities() As Variant
+    Dim index As Long
+
+    ReDim cashiers(1 To count, 1 To 1)
+    ReDim descriptions(1 To count, 1 To 1)
+    ReDim amounts(1 To count, 1 To 1)
+    If quantityColumn > 0 Then ReDim quantities(1 To count, 1 To 1)
+    For index = 1 To count
+        cashiers(index, 1) = "LOAD-" & Format$(((index - 1) Mod 100) + 1, "000")
+        descriptions(index, 1) = DONATION_DESCRIPTION
+        amounts(index, 1) = 1
+        If quantityColumn > 0 Then quantities(index, 1) = 2
+    Next index
+    ws.Cells(firstRow, cashierColumn).Resize(count, 1).Value2 = cashiers
+    ws.Cells(firstRow, descriptionColumn).Resize(count, 1).Value2 = descriptions
+    ws.Cells(firstRow, amountColumn).Resize(count, 1).Value2 = amounts
+    If quantityColumn > 0 Then
+        ws.Cells(firstRow, quantityColumn).Resize(count, 1).Value2 = quantities
+    End If
+End Sub
+
+Private Sub AddTransaction(ByVal ws As Worksheet, ByVal rowNumber As Long, _
+                           ByVal cashierColumn As Long, ByVal descriptionColumn As Long, _
+                           ByVal amountColumn As Long, ByVal quantityColumn As Long, _
+                           ByVal cashier As Variant, ByVal description As Variant, _
+                           ByVal amount As Variant, ByVal quantity As Long)
+    ws.Cells(rowNumber, cashierColumn).Value = cashier
+    ws.Cells(rowNumber, descriptionColumn).Value = description
+    ws.Cells(rowNumber, amountColumn).Value = amount
+    If quantityColumn > 0 Then ws.Cells(rowNumber, quantityColumn).Value = quantity
+End Sub
+
+Private Sub CalculateExpected(ByVal ws As Worksheet, ByVal cashierColumn As Long, _
+                              ByVal descriptionColumn As Long, ByVal amountColumn As Long, _
+                              ByRef counts As Object, ByRef reviewCount As Long, _
+                              ByRef donationLines As Long, _
+                              ByRef missingCashierCount As Long)
+    Dim rowNumber As Long
     Dim lastRow As Long
-    Dim screenUpdating As Boolean
-    Dim enableEvents As Boolean
-    Dim calculation As XlCalculation
-    Dim displayAlerts As Boolean
-    Dim actionName As String
+    Dim lastColumn As Long
+    Dim cashier As String
+    Dim description As String
+    Dim descriptionValue As Variant
+    Dim amountValue As Variant
+    Dim validCashier As Boolean
+    Dim malformedDescription As Boolean
+    Dim hasData As Boolean
+    Dim key As Variant
+
+    Set counts = CreateObject("Scripting.Dictionary")
+    counts.CompareMode = vbBinaryCompare
+    reviewCount = 0
+    donationLines = 0
+    missingCashierCount = 0
+    lastRow = LastUsedRow(ws)
+    lastColumn = LastUsedColumn(ws)
+    For rowNumber = 2 To lastRow
+        descriptionValue = ws.Cells(rowNumber, descriptionColumn).Value2
+        amountValue = ws.Cells(rowNumber, amountColumn).Value2
+        description = NormalizeForTest(descriptionValue)
+        cashier = NormalizeForTest(ws.Cells(rowNumber, cashierColumn).Value2)
+        validCashier = (Len(cashier) > 0 And Not IsError(ws.Cells(rowNumber, cashierColumn).Value2))
+        malformedDescription = IsError(descriptionValue) Or _
+            (Not IsEmpty(descriptionValue) And Not IsNull(descriptionValue) And _
+             VarType(descriptionValue) <> vbString)
+
+        If StrComp(description, DONATION_DESCRIPTION, vbTextCompare) = 0 Then
+            donationLines = donationLines + 1
+            If Not validCashier Then missingCashierCount = missingCashierCount + 1
+            If Not validCashier Or Not ValidTestAmount(amountValue) Then
+                reviewCount = reviewCount + 1
+            Else
+                If counts.Exists(cashier) Then
+                    counts(cashier) = CLng(counts(cashier)) + 1
+                Else
+                    counts.Add cashier, CLng(1)
+                End If
+            End If
+        ElseIf malformedDescription Or Len(description) = 0 Or _
+               InStr(1, description, "Holiday Food Bank", vbTextCompare) > 0 Then
+            hasData = False
+            For key = 1 To lastColumn
+                If HasValueForTest(ws.Cells(rowNumber, CLng(key)).Value2) Then
+                    hasData = True
+                    Exit For
+                End If
+            Next key
+            If hasData Then reviewCount = reviewCount + 1
+        End If
+    Next rowNumber
+End Sub
+
+Private Function ValidTestAmount(ByVal value As Variant) As Boolean
+    Dim number As Variant
+    If IsError(value) Or IsNull(value) Or IsEmpty(value) Then Exit Function
+    If VarType(value) = vbBoolean Or VarType(value) = vbDate Or Not IsNumeric(value) Then Exit Function
+    On Error GoTo InvalidAmount
+    number = CDec(value)
+    If number <= 0 Then Exit Function
+    If number * CDec(100) <> Fix(number * CDec(100)) Then Exit Function
+    ValidTestAmount = True
+    Exit Function
+InvalidAmount:
+    Err.Clear
+End Function
+
+Private Sub AssertSummary(ByVal sourceBook As Workbook, ByVal counts As Object, _
+                          ByVal expectedReviews As Long, ByVal expectedLines As Long, _
+                          ByVal expectedMissingCashier As Long)
+    Dim summary As Worksheet
+    Dim rowNumber As Long
+    Dim grandTotalRow As Long
+    Dim reviewTitleRow As Long
+    Dim cashier As String
+    Dim previousCashier As String
+    Dim counted As Long
+    Dim reviews As Long
+    Dim value As Variant
+    Dim key As Variant
+    Dim cell As Range
 
     Set summary = sourceBook.Worksheets(SUMMARY_SHEET)
-    lastRow = LastUsedRow(summary)
-    beforeValues = summary.Range(summary.Cells(1, 1), summary.Cells(lastRow, 7)).Value2
+    If CStr(summary.Cells(1, 1).Value2) <> "Cashier ID" Or _
+       CStr(summary.Cells(1, 2).Value2) <> "Number of Donations" Then
+        Err.Raise vbObjectError + 2050, "AssertSummary", "Count-only summary headings are wrong."
+    End If
+    For Each cell In summary.UsedRange.Cells
+        If Not IsError(cell.Value2) And Not IsEmpty(cell.Value2) Then
+            value = cell.Value2
+            If InStr(1, CStr(value), "$", vbBinaryCompare) > 0 Or _
+               InStr(1, CStr(value), "donation dollars", vbTextCompare) > 0 Then
+                Err.Raise vbObjectError + 2051, "AssertSummary", _
+                          "A monetary value or KPI appeared in the published summary."
+            End If
+        End If
+    Next cell
+    grandTotalRow = FindLabel(summary, "Grand Total")
+    If grandTotalRow < 2 Then
+        Err.Raise vbObjectError + 2052, "AssertSummary", "Grand Total count row is missing."
+    End If
+    For rowNumber = 2 To grandTotalRow - 1
+        cashier = CStr(summary.Cells(rowNumber, 1).Value2)
+        If Len(cashier) > 0 Then
+            If Not counts.Exists(cashier) Then
+                Err.Raise vbObjectError + 2053, "AssertSummary", "Unexpected cashier ID: " & cashier
+            End If
+            If CLng(summary.Cells(rowNumber, 2).Value2) <> CLng(counts(cashier)) Then
+                Err.Raise vbObjectError + 2054, "AssertSummary", "Cashier count mismatch: " & cashier
+            End If
+            If Len(previousCashier) > 0 And StrComp(previousCashier, cashier, vbBinaryCompare) > 0 Then
+                Err.Raise vbObjectError + 2055, "AssertSummary", "Cashier IDs are not in binary order."
+            End If
+            previousCashier = cashier
+            counted = counted + CLng(summary.Cells(rowNumber, 2).Value2)
+        End If
+    Next rowNumber
+    If counted <> CLng(summary.Cells(grandTotalRow, 2).Value2) Or counted <> SumCounts(counts) Then
+        Err.Raise vbObjectError + 2056, "AssertSummary", "Cashier counts do not reconcile."
+    End If
+    If counts.Count <> grandTotalRow - 2 Then
+        Err.Raise vbObjectError + 2057, "AssertSummary", "The summary contains missing or extra cashier rows."
+    End If
+    For Each key In counts.Keys
+        If Not CashierExistsInSummary(summary, grandTotalRow, CStr(key)) Then
+            Err.Raise vbObjectError + 2058, "AssertSummary", "Cashier missing from summary: " & CStr(key)
+        End If
+    Next key
+
+    reviewTitleRow = FindLabel(summary, "Records Requiring Review")
+    If reviewTitleRow = 0 Then
+        Err.Raise vbObjectError + 2059, "AssertSummary", "Review section is missing."
+    End If
+    If CLng(summary.Cells(3, 5).Value2) <> expectedLines Or _
+       CLng(summary.Cells(4, 5).Value2) <> counted Or _
+       CLng(summary.Cells(6, 5).Value2) <> expectedReviews Or _
+       CLng(summary.Cells(7, 5).Value2) <> expectedMissingCashier Or _
+       CLng(summary.Cells(8, 5).Value2) <> counted Then
+        Err.Raise vbObjectError + 2060, "AssertSummary", "Nonfinancial reconciliation counts do not match."
+    End If
+    If StrComp(CStr(summary.Cells(reviewTitleRow + 1, 1).Value2), _
+               "Source Worksheet", vbBinaryCompare) <> 0 Or _
+       StrComp(CStr(summary.Cells(reviewTitleRow + 1, 6).Value2), _
+               "Review Reason", vbBinaryCompare) <> 0 Then
+        Err.Raise vbObjectError + 2061, "AssertSummary", "Review report columns are incorrect."
+    End If
+    For rowNumber = reviewTitleRow + 2 To LastUsedRow(summary)
+        If IsNumeric(summary.Cells(rowNumber, 2).Value2) Then reviews = reviews + 1
+    Next rowNumber
+    If reviews <> expectedReviews Then
+        If StrComp(CStr(summary.Cells(reviewTitleRow + 2, 1).Value2), _
+                   "No records require review.", vbBinaryCompare) <> 0 Or expectedReviews <> 0 Then
+            Err.Raise vbObjectError + 2062, "AssertSummary", "Review row count is incorrect."
+        End If
+    End If
+End Sub
+
+Private Sub AssertReviewReason(ByVal summary As Worksheet, ByVal reasonPart As String)
+    Dim reviewTitleRow As Long
+    Dim rowNumber As Long
+    reviewTitleRow = FindLabel(summary, "Records Requiring Review")
+    For rowNumber = reviewTitleRow + 2 To LastUsedRow(summary)
+        If InStr(1, CStr(summary.Cells(rowNumber, 6).Value2), reasonPart, vbTextCompare) > 0 Then Exit Sub
+    Next rowNumber
+    Err.Raise vbObjectError + 2070, "AssertReviewReason", _
+              "Review reason was not found: " & reasonPart
+End Sub
+
+Private Function SumCounts(ByVal counts As Object) As Long
+    Dim key As Variant
+    For Each key In counts.Keys
+        SumCounts = SumCounts + CLng(counts(key))
+    Next key
+End Function
+
+Private Function CashierExistsInSummary(ByVal summary As Worksheet, _
+                                        ByVal grandTotalRow As Long, _
+                                        ByVal cashier As String) As Boolean
+    Dim rowNumber As Long
+    For rowNumber = 2 To grandTotalRow - 1
+        If StrComp(CStr(summary.Cells(rowNumber, 1).Value2), cashier, vbBinaryCompare) = 0 Then
+            CashierExistsInSummary = True
+            Exit Function
+        End If
+    Next rowNumber
+End Function
+
+Private Sub RunUpdate(ByVal dashboard As Worksheet, ByVal expectedStatus As String)
+    Dim screenUpdating As Boolean
+    Dim enableEvents As Boolean
+    Dim alerts As Boolean
+    Dim calculation As XlCalculation
+    Dim actionName As String
+    Dim statusText As String
+
+    If dashboard.Buttons.Count <> 1 Then
+        Err.Raise vbObjectError + 2080, "RunUpdate", "Expected one assigned dashboard button."
+    End If
+    actionName = CStr(dashboard.Buttons(1).OnAction)
+    If InStr(1, actionName, "UpdateCashierDonationCounts", vbTextCompare) = 0 Then
+        Err.Raise vbObjectError + 2081, "RunUpdate", "The button is not assigned to the production update macro."
+    End If
     screenUpdating = Application.ScreenUpdating
     enableEvents = Application.EnableEvents
+    alerts = Application.DisplayAlerts
     calculation = Application.Calculation
-    displayAlerts = Application.DisplayAlerts
-    actionName = CStr(dashboard.Buttons(1).OnAction)
-    summary.Protect
     Application.Run actionName
-    summary.Unprotect
-
-    If InStr(1, CStr(dashboard.Range("C12").Value2), "ERROR:", vbTextCompare) = 0 Then
-        Err.Raise vbObjectError + 2050, "TestProtectedSummaryFailure", _
-                  "A protected summary did not produce an actionable error status."
+    statusText = CStr(dashboard.Range("C12").Value2)
+    If InStr(1, statusText, expectedStatus, vbTextCompare) = 0 Then
+        Err.Raise vbObjectError + 2082, "RunUpdate", _
+                  "Unexpected update status; expected '" & expectedStatus & "': " & statusText
     End If
     If Application.ScreenUpdating <> screenUpdating Or _
        Application.EnableEvents <> enableEvents Or _
-       Application.Calculation <> calculation Or _
-       Application.DisplayAlerts <> displayAlerts Then
-        Err.Raise vbObjectError + 2051, "TestProtectedSummaryFailure", _
-                  "Excel application settings were not restored after an output failure."
+       Application.DisplayAlerts <> alerts Or _
+       Application.Calculation <> calculation Then
+        Err.Raise vbObjectError + 2083, "RunUpdate", _
+                  "The update failed to restore captured Excel application settings."
     End If
-    If WorksheetExists(sourceBook, "_DonationSummaryBackup") Then
-        Err.Raise vbObjectError + 2052, "TestProtectedSummaryFailure", _
-                  "A temporary backup worksheet remained after the failure."
-    End If
-    AssertRangeValues summary, beforeValues, lastRow, 7
 End Sub
 
-Private Sub AssertRangeValues(ByVal ws As Worksheet, ByVal expected As Variant, _
-                              ByVal rowCount As Long, ByVal columnCount As Long)
+Private Function SnapshotSummary(ByVal summary As Worksheet) As Variant
+    SnapshotSummary = summary.Range("A1:J100").Value2
+End Function
+
+Private Sub RestoreSummaryValues(ByVal summary As Worksheet, ByVal values As Variant)
+    summary.Range("A1:J100").Value2 = values
+End Sub
+
+Private Sub AssertSnapshot(ByVal summary As Worksheet, ByVal expected As Variant)
     Dim rowNumber As Long
     Dim columnNumber As Long
-    For rowNumber = 1 To rowCount
-        For columnNumber = 1 To columnCount
+    For rowNumber = 1 To 100
+        For columnNumber = 1 To 10
             If Not SameValue(expected(rowNumber, columnNumber), _
-                             ws.Cells(rowNumber, columnNumber).Value2) Then
-                Err.Raise vbObjectError + 2053, "AssertRangeValues", _
-                          "A failed refresh changed summary output at " & _
-                          ws.Cells(rowNumber, columnNumber).Address(False, False)
+                             summary.Cells(rowNumber, columnNumber).Value2) Then
+                Err.Raise vbObjectError + 2090, "AssertSnapshot", _
+                          "The pre-update summary changed at " & _
+                          summary.Cells(rowNumber, columnNumber).Address(False, False)
             End If
         Next columnNumber
     Next rowNumber
 End Sub
 
-Private Sub AssertOriginalData(ByVal ws As Worksheet, ByVal originalValues As Variant, _
-                               ByVal originalFormulas As Variant, _
-                               ByVal originalNumberFormats As Variant, _
-                               ByVal lastRow As Long, ByVal lastColumn As Long)
+Private Sub AssertOriginalSource(ByVal ws As Worksheet, ByVal values As Variant, _
+                                 ByVal formulas As Variant, ByRef formats() As Variant, _
+                                 ByVal rowCount As Long, ByVal columnCount As Long)
     Dim rowNumber As Long
     Dim columnNumber As Long
-    Dim currentValue As Variant
-    Dim currentFormula As Variant
-    Dim currentNumberFormat As Variant
-
-    For rowNumber = 1 To lastRow
-        For columnNumber = 1 To lastColumn
-            currentValue = ws.Cells(rowNumber, columnNumber).Value2
-            currentFormula = ws.Cells(rowNumber, columnNumber).Formula
-            currentNumberFormat = ws.Cells(rowNumber, columnNumber).NumberFormat
-            If Not SameValue(originalValues(rowNumber, columnNumber), currentValue) Or _
-               Not SameValue(originalFormulas(rowNumber, columnNumber), currentFormula) Or _
-               Not SameValue(originalNumberFormats(rowNumber, columnNumber), currentNumberFormat) Then
-                Err.Raise vbObjectError + 2040, "AssertOriginalData", _
-                          "Original campaign data, formulas, or number formats changed at " & _
+    For rowNumber = 1 To rowCount
+        For columnNumber = 1 To columnCount
+            If Not SameValue(values(rowNumber, columnNumber), _
+                             ws.Cells(rowNumber, columnNumber).Value2) Or _
+               Not SameValue(formulas(rowNumber, columnNumber), _
+                             ws.Cells(rowNumber, columnNumber).Formula) Or _
+               Not SameValue(formats(rowNumber, columnNumber), _
+                             ws.Cells(rowNumber, columnNumber).NumberFormat) Then
+                Err.Raise vbObjectError + 2091, "AssertOriginalSource", _
+                          "Original transaction data, formula, or format changed at " & _
                           ws.Cells(rowNumber, columnNumber).Address(False, False)
             End If
         Next columnNumber
@@ -616,73 +867,32 @@ Private Sub AssertOriginalData(ByVal ws As Worksheet, ByVal originalValues As Va
 End Sub
 
 Private Sub AssertWorksheetOrder(ByVal wb As Workbook, ByRef expectedNames() As String)
-    Dim sheetIndex As Long
+    Dim index As Long
     If wb.Worksheets.Count <> UBound(expectedNames) Then
-        Err.Raise vbObjectError + 2041, "AssertWorksheetOrder", _
-                  "The workbook worksheet count changed."
+        Err.Raise vbObjectError + 2092, "AssertWorksheetOrder", "The worksheet count changed."
     End If
-    For sheetIndex = LBound(expectedNames) To UBound(expectedNames)
-        If StrComp(wb.Worksheets(sheetIndex).Name, expectedNames(sheetIndex), vbBinaryCompare) <> 0 Then
-            Err.Raise vbObjectError + 2042, "AssertWorksheetOrder", _
-                      "Worksheet order or a worksheet name changed."
+    For index = LBound(expectedNames) To UBound(expectedNames)
+        If StrComp(wb.Worksheets(index).Name, expectedNames(index), vbBinaryCompare) <> 0 Then
+            Err.Raise vbObjectError + 2093, "AssertWorksheetOrder", "Worksheet names or order changed."
         End If
-    Next sheetIndex
+    Next index
 End Sub
 
-Private Function SameValue(ByVal expected As Variant, ByVal actual As Variant) As Boolean
-    If IsError(expected) Or IsError(actual) Then
-        SameValue = IsError(expected) And IsError(actual)
-    ElseIf IsEmpty(expected) Or IsEmpty(actual) Then
-        SameValue = IsEmpty(expected) And IsEmpty(actual)
-    Else
-        SameValue = (CStr(expected) = CStr(actual))
+Private Sub AssertUnrelatedSheet(ByVal wb As Workbook)
+    If CStr(wb.Worksheets("Unrelated Test Sheet").Range("A1").Value2) <> "preserve this" Or _
+       CStr(wb.Worksheets("Unrelated Test Sheet").Range("A2").Formula) <> "=1+1" Or _
+       wb.Worksheets("Unrelated Test Sheet").Visible <> xlSheetVeryHidden Then
+        Err.Raise vbObjectError + 2094, "AssertUnrelatedSheet", _
+                  "An unrelated hidden worksheet was changed."
     End If
-End Function
-
-Private Function TryCurrency(ByVal value As Variant, ByRef result As Currency) As Boolean
-    Dim decimalValue As Variant
-
-    If IsError(value) Then Exit Function
-    If Not IsNumeric(value) Then Exit Function
-    On Error GoTo ConversionFailed
-    Err.Clear
-    decimalValue = CDec(value)
-    If decimalValue <= 0 Or decimalValue * CDec(100) <> Fix(decimalValue * CDec(100)) Then Exit Function
-    result = CCur(decimalValue)
-    TryCurrency = True
-    Exit Function
-
-ConversionFailed:
-    Err.Clear
-    On Error GoTo 0
-End Function
-
-Private Function NormalizeText(ByVal value As Variant) As String
-    Dim textValue As String
-    If IsError(value) Then Exit Function
-    textValue = Replace(CStr(value), ChrW(160), " ")
-    textValue = Replace(textValue, vbTab, " ")
-    textValue = Trim$(textValue)
-    Do While InStr(1, textValue, "  ", vbBinaryCompare) > 0
-        textValue = Replace(textValue, "  ", " ")
-    Loop
-    NormalizeText = textValue
-End Function
-
-Private Function HasCellValue(ByVal value As Variant) As Boolean
-    If IsError(value) Then
-        HasCellValue = True
-    Else
-        HasCellValue = (Len(NormalizeText(value)) > 0)
-    End If
-End Function
+End Sub
 
 Private Function FindHeaderColumn(ByVal ws As Worksheet, ByVal lastColumn As Long, _
                                   ByVal headerText As String) As Long
     Dim columnNumber As Long
     For columnNumber = 1 To lastColumn
         If Not IsError(ws.Cells(1, columnNumber).Value2) Then
-            If StrComp(NormalizeText(ws.Cells(1, columnNumber).Value2), _
+            If StrComp(NormalizeForTest(ws.Cells(1, columnNumber).Value2), _
                        headerText, vbTextCompare) = 0 Then
                 If FindHeaderColumn <> 0 Then
                     FindHeaderColumn = 0
@@ -697,11 +907,64 @@ End Function
 Private Function FindLabel(ByVal ws As Worksheet, ByVal label As String) As Long
     Dim rowNumber As Long
     For rowNumber = 1 To LastUsedRow(ws)
-        If StrComp(CStr(ws.Cells(rowNumber, 1).Value2), label, vbTextCompare) = 0 Then
-            FindLabel = rowNumber
-            Exit Function
+        If Not IsError(ws.Cells(rowNumber, 1).Value2) Then
+            If StrComp(NormalizeForTest(ws.Cells(rowNumber, 1).Value2), _
+                       label, vbTextCompare) = 0 Then
+                FindLabel = rowNumber
+                Exit Function
+            End If
         End If
     Next rowNumber
+End Function
+
+Private Function LastUsedRow(ByVal ws As Worksheet) As Long
+    Dim found As Range
+    Set found = ws.Cells.Find(What:="*", After:=ws.Cells(1, 1), LookIn:=xlValues, _
+                              LookAt:=xlPart, SearchOrder:=xlByRows, _
+                              SearchDirection:=xlPrevious, MatchCase:=False, SearchFormat:=False)
+    If Not found Is Nothing Then LastUsedRow = found.Row
+End Function
+
+Private Function LastUsedColumn(ByVal ws As Worksheet) As Long
+    Dim found As Range
+    Set found = ws.Cells.Find(What:="*", After:=ws.Cells(1, 1), LookIn:=xlValues, _
+                              LookAt:=xlPart, SearchOrder:=xlByColumns, _
+                              SearchDirection:=xlPrevious, MatchCase:=False, SearchFormat:=False)
+    If Not found Is Nothing Then LastUsedColumn = found.Column
+End Function
+
+Private Function NormalizeForTest(ByVal value As Variant) As String
+    Dim result As String
+    If IsError(value) Or IsNull(value) Or IsEmpty(value) Then Exit Function
+    result = Replace(CStr(value), ChrW(160), " ")
+    result = Replace(result, vbTab, " ")
+    result = Trim$(result)
+    Do While InStr(1, result, "  ", vbBinaryCompare) > 0
+        result = Replace(result, "  ", " ")
+    Loop
+    NormalizeForTest = result
+End Function
+
+Private Function HasValueForTest(ByVal value As Variant) As Boolean
+    If IsError(value) Then
+        HasValueForTest = True
+    ElseIf IsNull(value) Or IsEmpty(value) Then
+        HasValueForTest = False
+    Else
+        HasValueForTest = (Len(NormalizeForTest(value)) > 0)
+    End If
+End Function
+
+Private Function SameValue(ByVal expected As Variant, ByVal actual As Variant) As Boolean
+    If IsError(expected) Or IsError(actual) Then
+        SameValue = IsError(expected) And IsError(actual)
+    ElseIf IsNull(expected) Or IsNull(actual) Then
+        SameValue = IsNull(expected) And IsNull(actual)
+    ElseIf IsEmpty(expected) Or IsEmpty(actual) Then
+        SameValue = IsEmpty(expected) And IsEmpty(actual)
+    Else
+        SameValue = (CStr(expected) = CStr(actual))
+    End If
 End Function
 
 Private Function WorksheetExists(ByVal wb As Workbook, ByVal sheetName As String) As Boolean
@@ -710,28 +973,4 @@ Private Function WorksheetExists(ByVal wb As Workbook, ByVal sheetName As String
     Set ws = wb.Worksheets(sheetName)
     On Error GoTo 0
     WorksheetExists = Not ws Is Nothing
-End Function
-
-Private Function LastUsedRow(ByVal ws As Worksheet) As Long
-    Dim found As Range
-    Set found = ws.Cells.Find(What:="*", After:=ws.Cells(1, 1), LookIn:=xlValues, _
-                              LookAt:=xlPart, SearchOrder:=xlByRows, SearchDirection:=xlPrevious, _
-                              MatchCase:=False, SearchFormat:=False)
-    If found Is Nothing Then
-        LastUsedRow = 1
-    Else
-        LastUsedRow = found.Row
-    End If
-End Function
-
-Private Function LastUsedColumn(ByVal ws As Worksheet) As Long
-    Dim found As Range
-    Set found = ws.Cells.Find(What:="*", After:=ws.Cells(1, 1), LookIn:=xlValues, _
-                              LookAt:=xlPart, SearchOrder:=xlByColumns, SearchDirection:=xlPrevious, _
-                              MatchCase:=False, SearchFormat:=False)
-    If found Is Nothing Then
-        LastUsedColumn = 1
-    Else
-        LastUsedColumn = found.Column
-    End If
 End Function

@@ -1,34 +1,39 @@
 # Technical design
 
-## Workbook responsibilities
+## Repository and source of truth
 
-- `En - Holiday Foodbank Campaign.xlsx` remains the data workbook. `Prioritization` is the source sheet; `Cashier Donation Summary` is the intended output sheet.
-- `Foodbank_Donation_Counter.xlsm` is the control surface. Its one form button is assigned to `UpdateCashierDonationCounts`.
-- `Foodbank_Donation_Counter.bas` is the authoritative readable module source. The embedded module source is checked against it by `tests/test_workbook_structure.py`.
+- `Foodbank_Donation_Counter.bas` is the sole authoritative VBA module.
+- `Foodbank_Donation_Counter.xlsm` contains the assigned dashboard button and synchronized VBA source. `scripts/sync_embedded_vba.py` replaces the source stream, verifies extraction, and preserves the workbook package.
+- `En - Holiday Foodbank Campaign.xlsx` contains `Prioritization` transaction data and an initially blank `Cashier Donation Summary` output sheet.
+- `tests/test_workbook_structure.py` validates package structure, button assignment, count-only output text, and exact source synchronization. `tests/vba/DonationCounterIntegration.bas` exercises the macro in desktop Excel.
 
-The macro searches all open workbooks by the expected filename, rejects missing/duplicate/read-only/wrong-format matches, then requires the `Prioritization` sheet and unique row-1 headers: `Cashier`, `Item Description`, and `Subtotal of Transactions $`. Header matching trims/collapses whitespace and ignores case. It does not depend on column letters.
+## Source selection and confirmation
 
-## Qualification and totals
+The update enumerates `Application.Workbooks`, excludes `ThisWorkbook`, and requires exactly one workbook named `En - Holiday Foodbank Campaign.xlsx`. It rejects duplicate basenames regardless of directory, unsaved workbooks without a path, read-only workbooks, and non-`.xlsx` formats. The candidate must contain `Prioritization` and unique row-1 headers `Cashier`, `Item Description`, and `Subtotal of Transactions $`; `Transaction ID` is optional and must be unique if present. Header matching trims and collapses whitespace and ignores case. The full path, unsaved-change state, count preview, and review count are shown before an explicit Yes/No confirmation whose default is No.
 
-A trimmed, normalized, case-insensitive description prefix match against `Holiday Food Bank Donation` qualifies a donation line. Each matching line contributes one donation; quantity is not read. A qualifying line contributes its recorded subtotal only when that amount is numeric, positive, and exact to two decimal places. Text amounts accept an invariant decimal point with at most two fractional digits. Zero, negative, missing, malformed, unsupported, out-of-range, and sub-cent amounts are rejected and reviewed. Blank cashier identifiers are reviewed. Blank descriptions with other transaction values are reviewed because qualification cannot be established.
+## Qualification, validation, and reconciliation
 
-Amounts and aggregated totals use VBA `Currency`; validation rejects fractions of a cent before aggregation. Cashier dictionaries are built from the full discovered source range, and sorted cashier totals are reconciled against the grand count and amount before output begins.
+`Prioritization` is read in one `Value2` array. The searched range extends to the last cell containing a value, so blank rows inside the range do not prevent later appended rows from being found. A donation requires an exact, case-insensitive match after trimming and collapsing spaces/tabs/nonbreaking spaces to `Holiday Food Bank Donation`. Similar descriptions do not count; campaign-like near matches are reviewed. Each qualifying line contributes one count; quantity is not read.
 
-`LastUsedRow` and `LastUsedColumn` use `Find` with `LookIn:=xlValues` and explicit search settings, so formatting alone does not extend the input. Each source column is loaded into memory and normalized to a two-dimensional array to handle scalar one-cell ranges. Output and review data are written in arrays. No fixed cashier, date, or source-row limit is used beyond Excel's worksheet capacity.
+The amount header is required and values are validated internally: numeric values must be positive and exact to cents; text values use invariant digits and an optional decimal point with at most two fractional digits. Amounts never enter the published summary or review output. Invalid donation lines are excluded from cashier counts and assigned an actionable review reason. Missing cashier IDs are counted separately as a subset of qualifying lines requiring review. Blank, malformed, and campaign-like descriptions are surfaced when found.
 
-## Output layout
+Cashier keys are trimmed and whitespace-normalized, compared case-sensitively, and sorted binary-ordinally. This avoids merging case-distinct identifiers; text IDs with leading zeros remain distinct. The `Cashier Donation Summary` contains cashier counts, total counted donations, source-range rows scanned, donation lines identified, review records, qualifying lines missing a cashier, and cashier-count reconciliation. It enforces:
 
-The source workbook's `Cashier Donation Summary` sheet is refreshed in place:
+```text
+donations counted = sum(cashier counts)
+donation lines identified = donations counted + rejected donation lines
+```
 
-- `A1:C1`: cashier summary headers.
-- `A2:C...`: sorted cashier rows and the grand total.
-- `E1:F5`: donation count, donation dollars, cashier count, and records requiring review.
-- Below the totals: review entries with source worksheet, source row, cashier, description, original amount, specific reason, and status.
+`Source rows scanned` is the number of row positions from row 2 through the last used source row; blank positions in that span are included. The review table provides source sheet, row, optional transaction ID, cashier ID, description, reason, and corrective action.
 
-The counter workbook's `Dashboard!C12` is the user-facing update status. `Dashboard!C14` is reserved for the integration harness's PASS/FAIL marker; it is not the production update status. This resolves the prior conflicting cell references.
+## Summary ownership and transaction behavior
 
-The macro does not write to the source transaction area, save the source workbook, or close the user's campaign workbook. Before refreshing an existing summary, it makes a temporary worksheet copy and removes that copy after a successful refresh; on an output error it restores the prior summary. Excel application screen updating, events, calculation mode, and temporary `DisplayAlerts` changes are restored and restoration failures are reported. The summary remains unsaved until the user saves the campaign workbook.
+An unmarked sheet is replaceable only when it has no values/formulas, tables, comments, shapes, charts, or merged cells, or when it matches the narrowly recognized legacy three-column cashier layout. Any other contents are refused. A generated sheet carries an owner marker, version, output boundary, and output fingerprint. Before refresh, the macro validates the marker, expected headings/sections, fingerprint, formulas, and content outside the owned region; it also refuses protection, merged cells, tables, comments, shapes/charts, or an existing `_DCCRecovery`/`_DCCWorking` sheet.
+
+The new output is written and validated on `_DCCWorking` before publication. The previous summary itself is renamed `_DCCRecovery`; it is not copied. The working sheet is then published under the summary name, and recovery is deleted only after publication. On failure, the macro moves incomplete output aside and restores the previous summary. If rollback fails, recovery information remains and the macro reports incomplete recovery without claiming success. If cleanup or Excel-setting restoration fails after the validated summary is published, the macro reports a warning and asks the user not to save until review.
+
+Only the summary output sheet is modified. Transaction values, formulas, formats, and unrelated sheets are read-only to the macro. It never saves or closes the campaign workbook. It captures the actual initial values of `ScreenUpdating`, `EnableEvents`, `Calculation`, and `DisplayAlerts`, then restores them on success, cancellation, and failure.
 
 ## Embedded VBA boundary
 
-`scripts/sync_embedded_vba.py` replaces the compressed VBA module source stream inside the existing `.xlsm` package and verifies that the extracted source matches the `.bas`. It preserves the workbook's other ZIP parts, existing control, and macro assignment. It does **not** regenerate or validate compiled VBA P-code, so an Excel open/compile and button-driven integration run remain release gates.
+The synchronizer expands the standard module stream when necessary by extending its compound-file FAT chain, within the existing FAT-sector capacity. It rejects unsupported compound-file layouts and verifies the updated `.xlsm` ZIP, module path/stream, and extracted source. It does not regenerate or validate compiled VBA P-code. Actual compile, button operation, data-preservation, rollback, and test-report evidence must come from the dedicated desktop Excel workflow.

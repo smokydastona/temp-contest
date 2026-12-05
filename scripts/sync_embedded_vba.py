@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import math
 import os
+import struct
 import tempfile
 import zipfile
 from pathlib import Path
@@ -156,6 +157,108 @@ def _find_module(ole_bytes: bytes) -> tuple[str, int]:
         parser.close()
 
 
+def _replace_stream(ole_bytes: bytes, module_path: str, replacement: bytes) -> bytes:
+    with tempfile.TemporaryDirectory() as temp_dir:
+        project_path = Path(temp_dir) / "vbaProject.bin"
+        project_path.write_bytes(ole_bytes)
+        with olefile.OleFileIO(str(project_path), write_mode=True) as compound:
+            stream_size = compound.get_size(module_path)
+            if len(replacement) < stream_size:
+                raise ValueError("A shorter replacement must preserve the existing stream size.")
+
+            sector_size = compound.sectorsize
+            if sector_size != 512 or len(ole_bytes) < sector_size:
+                raise ValueError("Growing VBA streams requires a version-3 compound file.")
+            if stream_size < compound.minisectorcutoff:
+                raise ValueError("Growing mini-stream VBA modules is not supported.")
+
+            module_name = module_path.rsplit("/", 1)[-1]
+            entries = [
+                (index, entry)
+                for index, entry in enumerate(compound.direntries)
+                if entry is not None and entry.name == module_name
+            ]
+            if len(entries) != 1:
+                raise ValueError("Could not uniquely locate the VBA module directory entry.")
+            directory_index, module_entry = entries[0]
+
+            chain = []
+            sector_id = module_entry.isectStart
+            while sector_id < 0xFFFFFFFA:
+                if sector_id >= len(compound.fat) or sector_id in chain:
+                    raise ValueError("The VBA module has an invalid compound-file sector chain.")
+                chain.append(sector_id)
+                sector_id = compound.fat[sector_id]
+            if len(chain) * sector_size < stream_size:
+                raise ValueError("The allocated VBA module sectors are shorter than the stream.")
+
+            old_sector_count = (len(ole_bytes) - sector_size) // sector_size
+            if len(ole_bytes) != sector_size + old_sector_count * sector_size:
+                raise ValueError("The compound file has an invalid sector alignment.")
+            needed_sectors = math.ceil(len(replacement) / sector_size)
+            additional_count = max(0, needed_sectors - len(chain))
+            first_difat = struct.unpack_from("<I", ole_bytes, 76)[0]
+            fat_sector_count = struct.unpack_from("<I", ole_bytes, 44)[0]
+            if first_difat == 0xFFFFFFFE and fat_sector_count == 1:
+                fat_sector_ids = [struct.unpack_from("<I", ole_bytes, 76)[0]]
+            else:
+                difat = struct.unpack_from("<109I", ole_bytes, 76)
+                fat_sector_ids = [
+                    sector for sector in difat if sector < 0xFFFFFFFA
+                ][:fat_sector_count]
+            if len(fat_sector_ids) != fat_sector_count:
+                raise ValueError("The compound file FAT sector list is incomplete.")
+
+            max_sector_count = fat_sector_count * (sector_size // 4)
+            if old_sector_count + additional_count > max_sector_count:
+                raise ValueError("The compound file has insufficient FAT capacity to grow the VBA module.")
+
+            expanded = bytearray(ole_bytes)
+            expanded.extend(b"\x00" * (additional_count * sector_size))
+            new_sector_ids = list(range(old_sector_count, old_sector_count + additional_count))
+
+            def write_fat_entry(target_sector: int, value: int) -> None:
+                fat_sector = fat_sector_ids[target_sector // (sector_size // 4)]
+                fat_entry = target_sector % (sector_size // 4)
+                offset = sector_size + fat_sector * sector_size + fat_entry * 4
+                struct.pack_into("<I", expanded, offset, value)
+
+            if new_sector_ids:
+                write_fat_entry(chain[-1], new_sector_ids[0])
+                for index, target_sector in enumerate(new_sector_ids):
+                    next_sector = (
+                        new_sector_ids[index + 1]
+                        if index + 1 < len(new_sector_ids)
+                        else 0xFFFFFFFE
+                    )
+                    write_fat_entry(target_sector, next_sector)
+                chain.extend(new_sector_ids)
+
+            for index, target_sector in enumerate(chain[:needed_sectors]):
+                start = index * sector_size
+                chunk = replacement[start : start + sector_size]
+                offset = sector_size + target_sector * sector_size
+                expanded[offset : offset + sector_size] = chunk.ljust(sector_size, b"\x00")
+
+            directory_chain = []
+            sector_id = compound.first_dir_sector
+            while sector_id < 0xFFFFFFFA:
+                if sector_id >= len(compound.fat) or sector_id in directory_chain:
+                    raise ValueError("The compound file directory chain is invalid.")
+                directory_chain.append(sector_id)
+                sector_id = compound.fat[sector_id]
+            entry_sector_index, entry_offset_index = divmod(directory_index * 128, sector_size)
+            if entry_sector_index >= len(directory_chain):
+                raise ValueError("The VBA module directory entry is outside the directory stream.")
+            directory_offset = (
+                sector_size
+                + directory_chain[entry_sector_index] * sector_size
+                + entry_offset_index
+            )
+            struct.pack_into("<Q", expanded, directory_offset + 120, len(replacement))
+            return bytes(expanded)
+
+
 def synchronize(workbook_path: Path, source_path: Path) -> None:
     source = source_path.read_text(encoding="cp1252")
     compressed = compress_source(source)
@@ -165,20 +268,24 @@ def synchronize(workbook_path: Path, source_path: Path) -> None:
         project_bytes = original.read(VBA_PART)
 
     module_path, stream_size = _find_module(project_bytes)
-    while stream_size - len(compressed) in (1, 2, 3):
+    target_stream_size = stream_size
+    if len(compressed) > stream_size:
+        target_stream_size = max(
+            stream_size,
+            math.ceil(len(compressed) / 512) * 512,
+        )
+    while target_stream_size - len(compressed) in (1, 2, 3):
         source += "\n"
         compressed = compress_source(source)
-    replacement = _pad_stream(compressed, stream_size)
+    replacement = _pad_stream(compressed, target_stream_size)
     with tempfile.TemporaryDirectory(dir=workbook_path.parent) as temp_dir:
         temp_path = Path(temp_dir)
         project_path = temp_path / "vbaProject.bin"
-        project_path.write_bytes(project_bytes)
-        with olefile.OleFileIO(str(project_path), write_mode=True) as compound:
-            compound.write_stream(module_path, replacement)
+        project_path.write_bytes(_replace_stream(project_bytes, module_path, replacement))
 
         updated_project = project_path.read_bytes()
         updated_module_path, updated_size = _find_module(updated_project)
-        if updated_module_path != module_path or updated_size != stream_size:
+        if updated_module_path != module_path or updated_size != len(replacement):
             raise ValueError("The embedded VBA module structure changed unexpectedly.")
         verify_parser = VBA_Parser("vbaProject.bin", data=updated_project, disable_pcode=True)
         try:

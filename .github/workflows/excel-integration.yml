@@ -13,7 +13,7 @@ concurrency:
 jobs:
   excel-integration:
     runs-on: [self-hosted, windows, excel]
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - name: Check out campaign repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -47,22 +47,78 @@ jobs:
           $testDirectory = Join-Path $env:RUNNER_TEMP "foodbank-excel-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
           New-Item -ItemType Directory -Path $testDirectory -Force | Out-Null
           Copy-Item "En - Holiday Foodbank Campaign.xlsx" $testDirectory
-          Copy-Item "Foodbank_Donation_Counter.xlsm" $testDirectory
+          Copy-Item "Foodbank_Donation_Counter.xlsm" (Join-Path $testDirectory "Foodbank_Donation_Counter-test.xlsm")
           "FOODBANK_TEST_DIRECTORY=$testDirectory" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
+      - name: Verify desktop Excel and record run metadata
+        shell: pwsh
+        run: |
+          $metadataPath = Join-Path $env:FOODBANK_TEST_DIRECTORY "excel-run-metadata.json"
+          $metadata = [ordered]@{
+            commit_sha = $env:GITHUB_SHA
+            workflow_run_url = "https://github.com/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
+            windows_version = [System.Environment]::OSVersion.VersionString
+            excel_version = $null
+            office_license = "not verified"
+            runner_name = $env:RUNNER_NAME
+            started_utc = [DateTime]::UtcNow.ToString("o")
+            finished_utc = $null
+            test_outcome = $null
+            preflight_error = $null
+          }
+          try {
+            $licenses = Get-CimInstance -ClassName SoftwareLicensingProduct |
+              Where-Object { $_.Name -match "Office|Microsoft 365" -and $_.LicenseStatus -eq 1 }
+            if (-not $licenses) {
+              throw "No activated Microsoft Office license was detected on this runner."
+            }
+            $excel = New-Object -ComObject Excel.Application
+            try {
+              $excel.Visible = $false
+              $excel.DisplayAlerts = $false
+              $metadata.excel_version = $excel.Version
+            }
+            finally {
+              $excel.Quit()
+              [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($excel)
+            }
+            $metadata.office_license = "activated Office product detected"
+          }
+          catch {
+            $metadata.preflight_error = $_.Exception.Message
+            $metadata | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $metadataPath -Encoding utf8
+            throw
+          }
+          $metadata | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $metadataPath -Encoding utf8
+
       - name: Run macro and workbook assertions in desktop Excel
+        id: desktop-tests
         shell: pwsh
         run: |
           $report = Join-Path $env:FOODBANK_TEST_DIRECTORY "excel-integration-report.json"
           $log = Join-Path $env:FOODBANK_TEST_DIRECTORY "excel-integration.log"
           python .excel-vba-devkit/tools/vba/run_vba.py `
-            --workbook (Join-Path $env:FOODBANK_TEST_DIRECTORY "Foodbank_Donation_Counter.xlsm") `
+            --workbook (Join-Path $env:FOODBANK_TEST_DIRECTORY "Foodbank_Donation_Counter-test.xlsm") `
             --code "DonationCounterTests=$env:GITHUB_WORKSPACE\tests\vba\DonationCounterIntegration.bas" `
             --run RunDonationCounterIntegrationTests `
             --expect "cell:Dashboard!C14=PASS" `
             --report $report `
             --cleanup 2>&1 | Tee-Object -FilePath $log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Finalize run metadata
+        if: always()
+        shell: pwsh
+        env:
+          TEST_OUTCOME: ${{ steps.desktop-tests.outcome }}
+        run: |
+          $metadataPath = Join-Path $env:FOODBANK_TEST_DIRECTORY "excel-run-metadata.json"
+          if (Test-Path -LiteralPath $metadataPath) {
+            $metadata = Get-Content -LiteralPath $metadataPath -Raw | ConvertFrom-Json
+            $metadata.finished_utc = [DateTime]::UtcNow.ToString("o")
+            $metadata.test_outcome = $env:TEST_OUTCOME
+            $metadata | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $metadataPath -Encoding utf8
+          }
 
       - name: Upload Excel integration results
         if: always()
@@ -73,6 +129,7 @@ jobs:
           path: |
             ${{ runner.temp }}/foodbank-excel-${{ github.run_id }}-${{ github.run_attempt }}/excel-integration-report.json
             ${{ runner.temp }}/foodbank-excel-${{ github.run_id }}-${{ github.run_attempt }}/excel-integration.log
+            ${{ runner.temp }}/foodbank-excel-${{ github.run_id }}-${{ github.run_attempt }}/excel-run-metadata.json
 
       - name: Remove disposable workbook copies
         if: always()
