@@ -282,6 +282,30 @@ class WorkbookStructureTests(unittest.TestCase):
         dashboard = "\n".join(worksheet_values(MACRO_BOOK, "Dashboard"))
         self.assertIn("donation counts and dollar totals", dashboard)
         self.assertIn("Subtotal of Transactions $", source)
+        self.assertIn("duplicateTransactions", source)
+        self.assertIn("BuildSourceRowSignature", source)
+        self.assertIn("Duplicate source rows share the transaction ID.", source)
+
+    def test_repository_documents_keep_the_three_field_output_contract(self):
+        required_files = (
+            ROOT / "README.md",
+            ROOT / "docs" / "USER_GUIDE.md",
+            ROOT / "docs" / "TECHNICAL_DESIGN.md",
+            ROOT / "docs" / "TESTING.md",
+            ROOT / "docs" / "RELEASE_CHECKLIST.md",
+            ROOT / "CHANGELOG.md",
+        )
+        for path in required_files:
+            text = path.read_text(encoding="utf-8")
+            normalized = text.lower()
+            self.assertIn("cashier", normalized)
+            self.assertIn("donation", normalized)
+            if path.name != "CHANGELOG.md":
+                self.assertRegex(normalized, r"(dollar|currency|value)")
+            self.assertNotRegex(
+                normalized,
+                r"(count-only|counts only|do not display.*dollar|donation-dollar totals excluded)",
+            )
 
 
 if __name__ == "__main__":

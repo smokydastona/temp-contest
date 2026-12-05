@@ -346,6 +346,10 @@ Private Function ProcessCampaign(ByVal sourceSheet As Worksheet, _
     Dim transactionCashiers As Object
     Dim invalidTransactions As Object
     Dim countedTransactions As Object
+    Dim duplicateTransactions As Object
+    Dim transactionSignatures As Object
+    Dim groupSignatures As Object
+    Dim rowSignature As String
     Dim amount As Variant
     Dim groupReason As String
     Dim groupAction As String
@@ -369,6 +373,10 @@ Private Function ProcessCampaign(ByVal sourceSheet As Worksheet, _
     transactionCashiers.CompareMode = vbBinaryCompare
     Set invalidTransactions = CreateObject("Scripting.Dictionary")
     invalidTransactions.CompareMode = vbBinaryCompare
+    Set duplicateTransactions = CreateObject("Scripting.Dictionary")
+    duplicateTransactions.CompareMode = vbBinaryCompare
+    Set transactionSignatures = CreateObject("Scripting.Dictionary")
+    transactionSignatures.CompareMode = vbBinaryCompare
     Set countedTransactions = CreateObject("Scripting.Dictionary")
     countedTransactions.CompareMode = vbBinaryCompare
 
@@ -377,6 +385,23 @@ Private Function ProcessCampaign(ByVal sourceSheet As Worksheet, _
             description = NormalizeText(sourceData(rowIndex, descriptionColumn))
             transactionId = NormalizeText(sourceData(rowIndex, transactionIdColumn))
             If Len(transactionId) > 0 Then
+                If IsDonationLine(description) Then
+                    rowSignature = BuildSourceRowSignature(sourceData, rowIndex, lastColumn)
+                    If transactionSignatures.Exists(transactionId) Then
+                        Set groupSignatures = transactionSignatures(transactionId)
+                        If groupSignatures.Exists(rowSignature) Then
+                            duplicateTransactions(transactionId) = True
+                            invalidTransactions(transactionId) = True
+                        Else
+                            groupSignatures.Add rowSignature, True
+                        End If
+                    Else
+                        Set groupSignatures = CreateObject("Scripting.Dictionary")
+                        groupSignatures.CompareMode = vbBinaryCompare
+                        groupSignatures.Add rowSignature, True
+                        transactionSignatures.Add transactionId, groupSignatures
+                    End If
+                End If
                 groupReason = vbNullString
                 groupAction = vbNullString
                 cashier = vbNullString
@@ -452,8 +477,13 @@ Private Function ProcessCampaign(ByVal sourceSheet As Worksheet, _
                 End If
                 If Len(transactionId) > 0 Then
                     If invalidTransactions.Exists(transactionId) Then
-                        AppendReason reviewReason, "Transaction has invalid donation lines or conflicting cashiers."
-                        AppendReason correctiveAction, "Correct all donation lines for this transaction."
+                        If duplicateTransactions.Exists(transactionId) Then
+                            AppendReason reviewReason, "Duplicate source rows share the transaction ID."
+                            AppendReason correctiveAction, "Remove or correct the duplicate transaction record."
+                        Else
+                            AppendReason reviewReason, "Transaction has invalid donation lines or conflicting cashiers."
+                            AppendReason correctiveAction, "Correct all donation lines for this transaction."
+                        End If
                     End If
                 End If
                 If Len(reviewReason) = 0 Then
@@ -735,7 +765,7 @@ Private Function ValidateOwnedSummary(ByVal ws As Worksheet, _
     End If
     If StrComp(NormalizeText(ws.Cells(1, 1).Value2), "Cashier ID", vbBinaryCompare) <> 0 Or _
        StrComp(NormalizeText(ws.Cells(1, 2).Value2), "Number of Donations", vbBinaryCompare) <> 0 Then
-        failureReason = "Count-only summary headings do not match."
+        failureReason = "Cashier summary headings do not match."
         Exit Function
     End If
     hasDollarTotals = (StrComp(CStr(ws.Cells(2, OWNER_COLUMN).Value2), OWNER_VERSION, vbBinaryCompare) = 0)
@@ -1312,6 +1342,24 @@ Private Sub AddReview(ByRef rows() As Long, ByRef ids() As String, _
     reasons(recordCount) = reason
     actions(recordCount) = correctiveAction
 End Sub
+
+Private Function BuildSourceRowSignature(ByVal sourceData As Variant, _
+                                         ByVal rowIndex As Long, _
+                                         ByVal lastColumn As Long) As String
+    Dim columnIndex As Long
+    Dim value As Variant
+    Dim signature As String
+
+    For columnIndex = 1 To lastColumn
+        value = sourceData(rowIndex, columnIndex)
+        If IsError(value) Then
+            signature = signature & VarType(value) & ":error" & Chr$(31)
+        Else
+            signature = signature & VarType(value) & ":" & CStr(value) & Chr$(31)
+        End If
+    Next columnIndex
+    BuildSourceRowSignature = signature
+End Function
 
 Private Function FindHeaderColumn(ByVal ws As Worksheet, ByVal lastColumn As Long, _
                                   ByVal headerText As String, _
