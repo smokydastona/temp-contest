@@ -129,6 +129,8 @@ Public Sub RunDonationCounterIntegrationTests()
 
     TestWrongHeaders sourceSheet, cashierColumn, dashboard
     TestDuplicateCandidate sourceBook, dashboard, duplicateFolder, duplicatePath, duplicateBook
+    TestTransactionGrouping sourceSheet, dashboard, cashierColumn, descriptionColumn, _
+                            amountColumn, quantityColumn
 
     testRow = LastUsedRow(sourceSheet) + 4
     AddTransaction sourceSheet, testRow, cashierColumn, descriptionColumn, _
@@ -315,6 +317,79 @@ Failed:
     If Len(duplicateFolder) > 0 And Len(Dir$(duplicateFolder, vbDirectory)) > 0 Then RmDir duplicateFolder
     On Error GoTo 0
     Err.Raise vbObjectError + 2099, "RunDonationCounterIntegrationTests", failureText
+End Sub
+
+Private Sub TestTransactionGrouping(ByVal ws As Worksheet, ByVal dashboard As Worksheet, _
+                                    ByVal cashierColumn As Long, ByVal descriptionColumn As Long, _
+                                    ByVal amountColumn As Long, ByVal quantityColumn As Long)
+    Dim firstRow As Long
+    Dim idColumn As Long
+    Dim totalRow As Long
+    Dim summary As Worksheet
+    Dim rowNumber As Long
+    Dim found As Boolean
+
+    idColumn = FindHeaderColumn(ws, LastUsedColumn(ws), "Transaction ID")
+    If idColumn = 0 Then Err.Raise vbObjectError + 2090, "TestTransactionGrouping", "Transaction ID header missing."
+    firstRow = LastUsedRow(ws) + 4
+    AddTransaction ws, firstRow, cashierColumn, descriptionColumn, amountColumn, quantityColumn, _
+                   "GROUP-TEST", DONATION_DESCRIPTION, 2, 1
+    AddTransaction ws, firstRow + 1, cashierColumn, descriptionColumn, amountColumn, quantityColumn, _
+                   "GROUP-TEST", DONATION_DESCRIPTION & " $5", 3.25, 1
+    ws.Cells(firstRow + 1, amountColumn).NumberFormat = "@"
+    ws.Cells(firstRow + 1, amountColumn).Value2 = "3.25"
+    ws.Cells(firstRow, idColumn).Value2 = "TEST-GROUP"
+    ws.Cells(firstRow + 1, idColumn).Value2 = "TEST-GROUP"
+    AddTransaction ws, firstRow + 2, cashierColumn, descriptionColumn, amountColumn, quantityColumn, _
+                   "GROUP-TEST", DONATION_DESCRIPTION, 0.25, 1
+    AddTransaction ws, firstRow + 3, cashierColumn, descriptionColumn, amountColumn, quantityColumn, _
+                   "GROUP-TEST", DONATION_DESCRIPTION, 0.5, 1
+    AddTransaction ws, firstRow + 4, cashierColumn, descriptionColumn, amountColumn, quantityColumn, _
+                   "BAD-GROUP-A", DONATION_DESCRIPTION, 1, 1
+    AddTransaction ws, firstRow + 5, cashierColumn, descriptionColumn, amountColumn, quantityColumn, _
+                   "BAD-GROUP-B", DONATION_DESCRIPTION, 1, 1
+    ws.Cells(firstRow + 4, idColumn).Value2 = "TEST-CONFLICT"
+    ws.Cells(firstRow + 5, idColumn).Value2 = "TEST-CONFLICT"
+    AddTransaction ws, firstRow + 6, cashierColumn, descriptionColumn, amountColumn, quantityColumn, _
+                   "BAD-GROUP-AMOUNT", DONATION_DESCRIPTION, 1, 1
+    AddTransaction ws, firstRow + 7, cashierColumn, descriptionColumn, amountColumn, quantityColumn, _
+                   "BAD-GROUP-AMOUNT", DONATION_DESCRIPTION, 0, 1
+    ws.Cells(firstRow + 6, idColumn).Value2 = "TEST-BAD-AMOUNT"
+    ws.Cells(firstRow + 7, idColumn).Value2 = "TEST-BAD-AMOUNT"
+
+    RunUpdate dashboard, "Updated"
+    Set summary = ws.Parent.Worksheets(SUMMARY_SHEET)
+    totalRow = FindLabel(summary, "Grand Total")
+    For rowNumber = 2 To totalRow - 1
+        If CStr(summary.Cells(rowNumber, 1).Value2) = "GROUP-TEST" Then
+            found = True
+            If CLng(summary.Cells(rowNumber, 2).Value2) <> 3 Or _
+               CDec(summary.Cells(rowNumber, 3).Value2) <> CDec(6) Then
+                Err.Raise vbObjectError + 2091, "TestTransactionGrouping", "Grouped count or dollar total is wrong."
+            End If
+        End If
+        If Left$(CStr(summary.Cells(rowNumber, 1).Value2), 9) = "BAD-GROUP" Then
+            Err.Raise vbObjectError + 2092, "TestTransactionGrouping", "Invalid transaction was counted."
+        End If
+    Next rowNumber
+    If Not found Then Err.Raise vbObjectError + 2093, "TestTransactionGrouping", "Grouped cashier missing."
+    AssertReviewReason summary, "Transaction has invalid donation lines or conflicting cashiers"
+    RunUpdate dashboard, "Updated"
+    Set summary = ws.Parent.Worksheets(SUMMARY_SHEET)
+    totalRow = FindLabel(summary, "Grand Total")
+    found = False
+    For rowNumber = 2 To totalRow - 1
+        If CStr(summary.Cells(rowNumber, 1).Value2) = "GROUP-TEST" Then
+            found = True
+            If CLng(summary.Cells(rowNumber, 2).Value2) <> 3 Or _
+               CDec(summary.Cells(rowNumber, 3).Value2) <> CDec(6) Then
+                Err.Raise vbObjectError + 2091, "TestTransactionGrouping", "Repeated grouped update changed totals."
+            End If
+        End If
+    Next rowNumber
+    If Not found Then Err.Raise vbObjectError + 2093, "TestTransactionGrouping", "Grouped cashier missing on repeat."
+    ws.Rows(firstRow & ":" & firstRow + 7).ClearContents
+    RunUpdate dashboard, "Updated"
 End Sub
 
 Private Sub TestLegacyMigration(ByVal sourceBook As Workbook, _
@@ -686,7 +761,9 @@ Private Sub CalculateExpected(ByVal ws As Worksheet, ByVal cashierColumn As Long
         amountValue = ws.Cells(rowNumber, amountColumn).Value2
         description = NormalizeForTest(descriptionValue)
         cashier = NormalizeForTest(ws.Cells(rowNumber, cashierColumn).Value2)
-        validCashier = (Len(cashier) > 0 And Not IsError(ws.Cells(rowNumber, cashierColumn).Value2))
+        validCashier = (Len(cashier) > 0 And Not IsError(ws.Cells(rowNumber, cashierColumn).Value2) And _
+                        VarType(ws.Cells(rowNumber, cashierColumn).Value2) <> vbBoolean And _
+                        VarType(ws.Cells(rowNumber, cashierColumn).Value2) <> vbDate)
         malformedDescription = IsError(descriptionValue) Or _
             (Not IsEmpty(descriptionValue) And Not IsNull(descriptionValue) And _
              VarType(descriptionValue) <> vbString)
@@ -719,10 +796,19 @@ End Sub
 
 Private Function ValidTestAmount(ByVal value As Variant) As Boolean
     Dim number As Variant
+    Dim pattern As Object
     If IsError(value) Or IsNull(value) Or IsEmpty(value) Then Exit Function
-    If VarType(value) = vbBoolean Or VarType(value) = vbDate Or Not IsNumeric(value) Then Exit Function
+    If VarType(value) = vbBoolean Or VarType(value) = vbDate Then Exit Function
     On Error GoTo InvalidAmount
-    number = CDec(value)
+    If VarType(value) = vbString Then
+        Set pattern = CreateObject("VBScript.RegExp")
+        pattern.Pattern = "^\+?([0-9]+(\.[0-9]{1,2})?|\.[0-9]{1,2})$"
+        If Not pattern.Test(Trim$(CStr(value))) Then Exit Function
+        number = CDec(Val(Trim$(CStr(value))))
+    Else
+        If Not IsNumeric(value) Then Exit Function
+        number = CDec(value)
+    End If
     If number <= 0 Then Exit Function
     If number * CDec(100) <> Fix(number * CDec(100)) Then Exit Function
     ValidTestAmount = True
@@ -744,23 +830,17 @@ Private Sub AssertSummary(ByVal sourceBook As Workbook, ByVal counts As Object, 
     Dim reviews As Long
     Dim value As Variant
     Dim key As Variant
-    Dim cell As Range
+    Dim expectedAmounts As Object
+    Dim totalAmount As Variant
 
     Set summary = sourceBook.Worksheets(SUMMARY_SHEET)
+    Set expectedAmounts = ExpectedAmounts(sourceBook.Worksheets(SOURCE_SHEET))
+    totalAmount = CDec(0)
     If CStr(summary.Cells(1, 1).Value2) <> "Cashier ID" Or _
-       CStr(summary.Cells(1, 2).Value2) <> "Number of Donations" Then
-        Err.Raise vbObjectError + 2050, "AssertSummary", "Count-only summary headings are wrong."
+       CStr(summary.Cells(1, 2).Value2) <> "Number of Donations" Or _
+       CStr(summary.Cells(1, 3).Value2) <> "Total Donations ($)" Then
+        Err.Raise vbObjectError + 2050, "AssertSummary", "Donation summary headings are wrong."
     End If
-    For Each cell In summary.UsedRange.Cells
-        If Not IsError(cell.Value2) And Not IsEmpty(cell.Value2) Then
-            value = cell.Value2
-            If InStr(1, CStr(value), "$", vbBinaryCompare) > 0 Or _
-               InStr(1, CStr(value), "donation dollars", vbTextCompare) > 0 Then
-                Err.Raise vbObjectError + 2051, "AssertSummary", _
-                          "A monetary value or KPI appeared in the published summary."
-            End If
-        End If
-    Next cell
     grandTotalRow = FindLabel(summary, "Grand Total")
     If grandTotalRow < 2 Then
         Err.Raise vbObjectError + 2052, "AssertSummary", "Grand Total count row is missing."
@@ -774,6 +854,13 @@ Private Sub AssertSummary(ByVal sourceBook As Workbook, ByVal counts As Object, 
             If CLng(summary.Cells(rowNumber, 2).Value2) <> CLng(counts(cashier)) Then
                 Err.Raise vbObjectError + 2054, "AssertSummary", "Cashier count mismatch: " & cashier
             End If
+            If Not expectedAmounts.Exists(cashier) Then
+                Err.Raise vbObjectError + 2051, "AssertSummary", "Cashier amount is missing: " & cashier
+            End If
+            If CDec(summary.Cells(rowNumber, 3).Value2) <> CDec(expectedAmounts(cashier)) Then
+                Err.Raise vbObjectError + 2051, "AssertSummary", "Cashier dollar total mismatch: " & cashier
+            End If
+            totalAmount = totalAmount + CDec(expectedAmounts(cashier))
             If Len(previousCashier) > 0 And StrComp(previousCashier, cashier, vbBinaryCompare) > 0 Then
                 Err.Raise vbObjectError + 2055, "AssertSummary", "Cashier IDs are not in binary order."
             End If
@@ -783,6 +870,9 @@ Private Sub AssertSummary(ByVal sourceBook As Workbook, ByVal counts As Object, 
     Next rowNumber
     If counted <> CLng(summary.Cells(grandTotalRow, 2).Value2) Or counted <> SumCounts(counts) Then
         Err.Raise vbObjectError + 2056, "AssertSummary", "Cashier counts do not reconcile."
+    End If
+    If CDec(summary.Cells(grandTotalRow, 3).Value2) <> totalAmount Then
+        Err.Raise vbObjectError + 2056, "AssertSummary", "Donation dollar totals do not reconcile."
     End If
     If counts.Count <> grandTotalRow - 2 Then
         Err.Raise vbObjectError + 2057, "AssertSummary", "The summary contains missing or extra cashier rows."
@@ -820,6 +910,52 @@ Private Sub AssertSummary(ByVal sourceBook As Workbook, ByVal counts As Object, 
         End If
     End If
 End Sub
+
+Private Function ExpectedAmounts(ByVal ws As Worksheet) As Object
+    Dim amounts As Object
+    Dim pattern As Object
+    Dim data As Variant
+    Dim lastRow As Long
+    Dim lastColumn As Long
+    Dim cashierColumn As Long
+    Dim descriptionColumn As Long
+    Dim amountColumn As Long
+    Dim cashier As String
+    Dim rowNumber As Long
+    Dim cashierValue As Variant
+    Dim amountValue As Variant
+
+    Set amounts = CreateObject("Scripting.Dictionary")
+    amounts.CompareMode = vbBinaryCompare
+    Set pattern = CreateObject("VBScript.RegExp")
+    pattern.IgnoreCase = True
+    pattern.Pattern = "^holiday food bank donation( *\$([0-9]+(\.[0-9]{1,2})?|\.[0-9]{1,2}))?$"
+    lastRow = LastUsedRow(ws)
+    lastColumn = LastUsedColumn(ws)
+    cashierColumn = FindHeaderColumn(ws, lastColumn, "Cashier")
+    descriptionColumn = FindHeaderColumn(ws, lastColumn, "Item Description")
+    amountColumn = FindHeaderColumn(ws, lastColumn, "Subtotal of Transactions $")
+    If lastRow > 1 Then
+        data = ws.Range(ws.Cells(2, 1), ws.Cells(lastRow, lastColumn)).Value2
+        For rowNumber = 1 To UBound(data, 1)
+            cashierValue = data(rowNumber, cashierColumn)
+            amountValue = data(rowNumber, amountColumn)
+            cashier = NormalizeForTest(cashierValue)
+            If Not IsError(cashierValue) And VarType(cashierValue) <> vbBoolean And Len(cashier) > 0 Then
+                If pattern.Test(NormalizeForTest(data(rowNumber, descriptionColumn))) And _
+                   ValidTestAmount(amountValue) Then
+                    If Not amounts.Exists(cashier) Then amounts.Add cashier, CDec(0)
+                    If VarType(amountValue) = vbString Then
+                        amounts(cashier) = CDec(amounts(cashier)) + CDec(Val(Trim$(CStr(amountValue))))
+                    Else
+                        amounts(cashier) = CDec(amounts(cashier)) + CDec(amountValue)
+                    End If
+                End If
+            End If
+        Next rowNumber
+    End If
+    Set ExpectedAmounts = amounts
+End Function
 
 Private Sub AssertReviewReason(ByVal summary As Worksheet, ByVal reasonPart As String)
     Dim reviewTitleRow As Long

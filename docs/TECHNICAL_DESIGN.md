@@ -1,27 +1,34 @@
 # Technical design
 
+## Required output and current implementation
+
+**Hard requirement:** The summary must display each cashier ID, the total number of donations for that cashier, and the total donation dollar value for that cashier. Repeated nonblank transaction IDs count as one donation with their dollar values combined; blank IDs count per valid donation line. Conflicting cashiers are an error, and an invalid donation amount excludes the entire transaction for review.
+
+The source implements these rules, but runtime behavior remains unverified in desktop Excel.
+
 ## Repository and source of truth
 
 - `Foodbank_Donation_Counter.bas` is the sole authoritative VBA module.
 - `Foodbank_Donation_Counter.xlsm` contains the assigned dashboard button and synchronized VBA source. `scripts/sync_embedded_vba.py` replaces the source stream, verifies extraction, and preserves the workbook package.
 - `En - Holiday Foodbank Campaign.xlsx` is a synthetic testing fixture with 5,000 mock transactions and 250 mock cashiers in `Prioritization`, plus an initially blank `Cashier Donation Summary` output sheet. `scripts/generate_mock_campaign.py` creates it from scratch without using real records.
-- `tests/test_workbook_structure.py` validates package structure, button assignment, count-only output text, and source synchronization including all whitespace except line-ending conventions. The push/PR workflow runs these checks; repository branch protection must require **Verify embedded VBA** to block merges on mismatch. `tests/vba/DonationCounterIntegration.bas` exercises the macro in desktop Excel.
+- `tests/test_workbook_structure.py` validates package structure, button assignment, required output headings, and source synchronization including all whitespace except line-ending conventions. The push/PR workflow runs these checks; repository branch protection must require **Verify embedded VBA** to block merges on mismatch. `tests/vba/DonationCounterIntegration.bas` exercises the macro in desktop Excel.
 
 ## Source selection and confirmation
 
-The update enumerates `Application.Workbooks`, excludes `ThisWorkbook`, and requires exactly one workbook named `En - Holiday Foodbank Campaign.xlsx` or the same base followed by a parenthesized sequence of digits, with optional spaces before the parentheses. It rejects multiple matching workbooks regardless of directory or suffix, unsaved workbooks without a path, read-only workbooks, and non-`.xlsx` formats. The candidate must contain `Prioritization` and unique row-1 headers `Cashier`, `Item Description`, and `Subtotal of Transactions $`; the optional `Transaction ID` header must not be duplicated. The current implementation does not check transaction ID values for uniqueness or group repeated IDs. Header matching trims and collapses whitespace and ignores case. The full path, unsaved-change state, count preview, and review count are shown before an explicit Yes/No confirmation whose default is No.
+The update enumerates `Application.Workbooks`, excludes `ThisWorkbook`, and requires exactly one workbook named `En - Holiday Foodbank Campaign.xlsx` or the same base followed by a parenthesized sequence of digits, with optional spaces before the parentheses. It rejects multiple matching workbooks regardless of directory or suffix, unsaved workbooks without a path, read-only workbooks, and non-`.xlsx` formats. The candidate must contain `Prioritization` and unique row-1 headers `Cashier`, `Item Description`, and `Subtotal of Transactions $`; the optional `Transaction ID` header must not be duplicated. Header matching trims and collapses whitespace and ignores case. The full path, unsaved-change state, count preview, and review count are shown before an explicit Yes/No confirmation whose default is No.
 
 ## Qualification, validation, and reconciliation
 
-`Prioritization` is read in one `Value2` array. The searched range extends to the last cell containing a value, so blank rows inside the range do not prevent later appended rows from being found. A donation requires `Holiday Food Bank Donation`, optionally followed by `$` and a decimal value with at most two fractional digits, matched case-insensitively after trimming and collapsing spaces/tabs/nonbreaking spaces. Other campaign-like descriptions are reviewed. The description's suffix is not compared with the transaction amount, which is independently validated. Each qualifying line contributes one count; quantity is not read.
+`Prioritization` is read in one `Value2` array. The searched range extends to the last cell containing a value, so blank rows inside the range do not prevent later appended rows from being found. A donation requires `Holiday Food Bank Donation`, optionally followed by `$` and a decimal value with at most two fractional digits, matched case-insensitively after trimming and collapsing spaces/tabs/nonbreaking spaces. Other campaign-like descriptions are reviewed. The description's suffix is not compared with the transaction amount, which is independently validated. Quantity is not read.
 
-The amount header is required and values are validated internally: numeric values must be positive and exact to cents; text values use invariant digits and an optional decimal point with at most two fractional digits. Amounts never enter the published summary or review output. Invalid donation lines are excluded from cashier counts and assigned an actionable review reason. Missing cashier IDs are counted separately as a subset of qualifying lines requiring review. Blank, malformed, and campaign-like descriptions are surfaced when found.
+Numeric amounts must be positive and exact to cents; text amounts use invariant digits and an optional decimal point with at most two fractional digits. Nonblank transaction IDs are grouped after whitespace normalization with case-sensitive comparison; their valid donation-line amounts are combined and count once. Missing IDs count per valid line. Conflicting or invalid cashiers, invalid donation amounts, and ambiguous descriptions invalidate the group. Individual amounts above $9,999,999,999,999.99 are rejected for review; cashier or grand totals above that limit abort publication to preserve cent precision. Missing cashier IDs are counted separately as a subset of qualifying lines requiring review. Blank, malformed, and campaign-like descriptions are surfaced when found.
 
-Cashier keys are trimmed and whitespace-normalized, compared case-sensitively, and sorted binary-ordinally. This avoids merging case-distinct identifiers; text IDs with leading zeros remain distinct. The `Cashier Donation Summary` contains cashier counts, total counted donations, source-range rows scanned, donation lines identified, review records, qualifying lines missing a cashier, and cashier-count reconciliation. It enforces:
+Cashier keys are trimmed and whitespace-normalized, compared case-sensitively, and sorted binary-ordinally. This avoids merging case-distinct identifiers; text IDs with leading zeros remain distinct. The `Cashier Donation Summary` contains cashier counts and dollar totals, grand totals, source-range rows scanned, donation lines identified, review records, qualifying lines missing a cashier, and reconciliation. It enforces:
 
 ```text
 donations counted = sum(cashier counts)
-donation lines identified = donations counted + rejected donation lines
+donation lines identified = accepted donation lines + rejected donation lines
+grand dollar total = sum(cashier dollar totals)
 ```
 
 `Source rows scanned` is the number of row positions from row 2 through the last used source row; blank positions in that span are included. The review table provides source sheet, row, optional transaction ID, cashier ID, description, reason, and corrective action.

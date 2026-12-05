@@ -1,12 +1,14 @@
 # Foodbank Donation Counter
 
-The donation counter refreshes a **donation-count-only** cashier summary in the campaign workbook from a separate macro-enabled control workbook.
+The donation counter is intended to refresh a cashier summary in the campaign workbook from a separate macro-enabled control workbook.
+
+**Hard requirement:** The summary must display each cashier ID, the total number of donations for that cashier, and the total donation dollar value for that cashier.
 
 ## Release status
 
 **NOT APPROVED FOR PRODUCTION RELEASE — DESKTOP EXCEL VERIFICATION OUTSTANDING.** Local package checks do not prove that VBA compiles or that the button, update, rollback, and preservation behavior work in licensed desktop Excel. Release requires a successful manually dispatched run and review of its uploaded report.
 
-The owner has additionally requested transaction-ID grouping and cashier dollar totals. **These requirements are not implemented:** the current macro still counts qualifying lines separately and publishes counts only. See [`docs/RELEASE_CHECKLIST.md`](docs/RELEASE_CHECKLIST.md) before use.
+The source implements cashier dollar totals and transaction grouping, but these changes have not been verified in desktop Excel. See [`docs/RELEASE_CHECKLIST.md`](docs/RELEASE_CHECKLIST.md) before use.
 
 ## Workbooks and usage
 
@@ -18,11 +20,11 @@ Open both workbooks in the same desktop Excel session. The macro excludes the co
 
 Earlier versions of the campaign workbook in Git history also contained synthetic data, not actual cashier data. For actual use, supply your own authorized source workbook locally, with the expected name or a numbered copy such as `En - Holiday Foodbank Campaign(1).xlsx`. Do not commit real employee or transaction data to this public repository.
 
-## Counting and data handling
+## Required counting and data handling
 
-The normalized `Item Description` must be `Holiday Food Bank Donation`, optionally followed by a dollar value such as `$2`, `$5`, `$10`, or `$0.25`. Matching ignores case. Any positive transaction amount in whole cents, including round-ups, can count; zero, negative, and invalid amounts require review. One qualifying source line counts as one donation; `Items Quantity` is not used. Cashier IDs are trimmed and internal whitespace is normalized, while case distinctions and leading-zero text IDs remain distinct.
+The required summary must show **cashier ID, donation count, and donation dollar total** for each cashier. Repeated nonblank transaction IDs count as one donation with their dollar values combined; blank IDs count per valid donation line. Conflicting cashiers are an error, and an invalid amount excludes the entire transaction for review.
 
-The published summary contains cashier donation counts, nonfinancial reconciliation counts, and review-required records; it has no monetary totals or financial KPIs. Amounts are validated internally and never reported. Invalid donation lines and ambiguous or malformed records are visible in the review section with source row, reason, and corrective action. Source transaction cells are not modified.
+The macro matches the normalized `Item Description` `Holiday Food Bank Donation`, optionally followed by a dollar value such as `$2`, `$5`, `$10`, or `$0.25`, ignoring case. Positive amounts in whole cents, including round-ups, are included; `Items Quantity` is not used. Cashier IDs are trimmed and internal whitespace normalized, while case distinctions and leading-zero text IDs remain distinct. Invalid and ambiguous records are listed for review. Source transaction cells are not modified.
 
 The summary sheet uses an ownership marker, version, and output fingerprint. Existing content is only replaceable when the sheet is empty, marked and structurally valid, or matches the narrowly recognized legacy layout after explicit confirmation. Unexpected content, formulas, merges, tables, comments, shapes, or recovery-sheet collisions stop the update. A previous summary is retained as a recovery sheet during publication and restored if a later stage fails.
 

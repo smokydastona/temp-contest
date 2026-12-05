@@ -2,7 +2,9 @@
 
 ## Before starting
 
-**Do not use this version for the newly requested transaction-based totals.** It currently counts qualifying lines individually and does not display cashier dollar totals; the revised business rules and desktop verification remain outstanding.
+**Hard requirement:** The summary must display each cashier ID, the total number of donations for that cashier, and the total donation dollar value for that cashier.
+
+**Do not use this version in production:** the revised business rules and dashboard button have not been verified in desktop Excel.
 
 The workbook distributed in this repository contains **mock data for testing only**: 5,000 synthetic transactions and 250 synthetic cashier IDs. It is not a real campaign report. For actual use, obtain the source workbook through an authorized channel and keep employee and transaction data out of this public repository.
 
@@ -23,9 +25,11 @@ The counter excludes itself, enumerates open workbooks, and validates the expect
 
 ## Interpret and correct results
 
-The summary shows each cashier's count, a grand count, reconciliation counts, and records requiring review. It does not report donation dollars or financial rankings. A normalized description of `Holiday Food Bank Donation`, optionally followed by a dollar value such as `$2`, `$5`, `$10`, or `$0.25`, identifies a donation. Matching ignores case. Each valid source row counts once; quantity does not multiply the count. Cashier IDs are normalized for surrounding and repeated whitespace but remain case-sensitive and distinct when their stored identifiers differ.
+The required summary must show each cashier ID, donation count, and donation dollar total. A repeated nonblank transaction ID represents one donation with combined dollar values; blank IDs count per valid line. Conflicting cashiers are an error; if any donation amount in a transaction is invalid, the entire transaction must be excluded and reviewed.
 
-Any positive transaction amount in whole cents, including a round-up, can count. Donation lines with a missing or invalid cashier, or an amount that is missing, malformed, zero, negative, unsupported, or has fractions of a cent, are not counted and are listed with a reason and suggested correction. Other campaign-like descriptions, blank descriptions, and malformed descriptions are also listed for review when detected. The review section identifies the source worksheet and row, transaction ID when the source provides one, cashier ID, description, reason, and corrective action. Amounts are used only for validation; no amount field is published.
+A normalized description of `Holiday Food Bank Donation`, optionally followed by a dollar value such as `$2`, `$5`, `$10`, or `$0.25`, identifies a donation. Matching ignores case. Quantity does not multiply the count. Cashier IDs are normalized for surrounding and repeated whitespace but remain case-sensitive and distinct when their stored identifiers differ.
+
+Any positive transaction amount in whole cents, including a round-up, can count. Invalid donation lines and affected transaction groups are excluded and listed with a reason and suggested correction. Other campaign-like descriptions, blank descriptions, and malformed descriptions are also listed for review when detected. The review section identifies the source worksheet and row, transaction ID when the source provides one, cashier ID, description, reason, and corrective action.
 
 Correct the original transaction row, then click the button again. The summary is rebuilt from current source data, so corrected or removed review entries do not accumulate. The source transaction values, formulas, formatting, other worksheets, and save state are not changed by the macro; the summary is an intentional output.
 

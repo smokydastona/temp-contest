@@ -249,24 +249,17 @@ class WorkbookStructureTests(unittest.TestCase):
             with zipfile.ZipFile(workbook) as archive:
                 self.assertEqual(len(archive.read(VBA_PART)), len(expanded_project))
 
-    def test_published_summary_contract_is_count_only(self):
+    def test_published_summary_includes_required_cashier_totals(self):
         source = SOURCE.read_text(encoding="cp1252")
         summary_writer = source.split("Private Sub WriteSummary", 1)[1].split(
             "End Sub", 1
         )[0]
         self.assertIn('"Cashier ID"', summary_writer)
         self.assertIn('"Number of Donations"', summary_writer)
-        self.assertNotRegex(
-            summary_writer,
-            re.compile(r"(?i)(donation dollars|total donations\s*\(\$\)|amount|subtotal)"),
-        )
+        self.assertIn('"Total Donations ($)"', summary_writer)
 
         dashboard = "\n".join(worksheet_values(MACRO_BOOK, "Dashboard"))
-        self.assertIn("Counts each qualifying donation transaction once", dashboard)
-        self.assertNotRegex(
-            dashboard,
-            re.compile(r"(?i)(donation dollars|dollar total|campaign dollars|financial ranking)"),
-        )
+        self.assertIn("donation counts and dollar totals", dashboard)
         self.assertIn("Subtotal of Transactions $", source)
 
 

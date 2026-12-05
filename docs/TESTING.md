@@ -1,5 +1,7 @@
 # Testing
 
+**Hard requirement:** The summary must display each cashier ID, the total number of donations for that cashier, and the total donation dollar value for that cashier. Desktop Excel tests must validate all three fields and transaction grouping before release.
+
 The checked-in campaign workbook contains only mock data for testing: 5,000 synthetic transactions and 250 synthetic cashiers. Never use real employee or transaction data as a public test fixture.
 
 ## Local package checks
@@ -11,7 +13,7 @@ python -m pip install -r tests/requirements-excel.txt
 python -m unittest discover -s tests -p "test_*.py" -v
 ```
 
-These checks verify ZIP integrity, workbook sheet structure, the blank count-summary template, embedded VBA source, the count-only output contract, and the button caption/action. They do not compile or execute VBA.
+These checks verify ZIP integrity, workbook sheet structure, the blank summary template, embedded VBA source, required output headings, and the button caption/action. They do not compile or execute VBA or establish correct dollar totals.
 
 ## Desktop Excel integration
 

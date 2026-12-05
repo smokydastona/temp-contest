@@ -8,7 +8,8 @@ Private Const BACKUP_SHEET As String = "_DCCRecovery"
 Private Const DASHBOARD_SHEET As String = "Dashboard"
 Private Const DONATION_DESCRIPTION As String = "Holiday Food Bank Donation"
 Private Const OWNER_MARKER As String = "Foodbank Donation Counter Output"
-Private Const OWNER_VERSION As String = "2"
+Private Const OWNER_VERSION As String = "3"
+Private Const PREVIOUS_OWNER_VERSION As String = "2"
 Private Const OWNER_COLUMN As Long = 10
 Private Const OUTPUT_COLUMN_COUNT As Long = 7
 Private Const TEST_STAGE_CELL As String = "J14"
@@ -40,6 +41,7 @@ Public Sub UpdateCashierDonationCounts()
     Dim sourceRowsScanned As Long
     Dim donationLines As Long
     Dim donationsCounted As Long
+    Dim countedDonationLines As Long
     Dim missingCashierCount As Long
     Dim reviewCount As Long
     Dim reviewCapacity As Long
@@ -88,7 +90,7 @@ Public Sub UpdateCashierDonationCounts()
                     transactionIdColumn, cashierCounts, cashierKeys, cashierData, _
                     reviewRows, reviewIds, reviewCashiers, reviewDescriptions, _
                     reviewReasons, reviewActions, reviewData, sourceRowsScanned, _
-                    donationLines, donationsCounted, rejectedDonationLines, _
+                    donationLines, donationsCounted, countedDonationLines, rejectedDonationLines, _
                     missingCashierCount, reviewCount, reviewCapacity
 
     For Each key In cashierCounts.Keys
@@ -98,7 +100,7 @@ Public Sub UpdateCashierDonationCounts()
         Err.Raise vbObjectError + 1100, "UpdateCashierDonationCounts", _
                   "Internal count reconciliation failed. No workbook output was changed."
     End If
-    If donationLines <> donationsCounted + rejectedDonationLines Then
+    If donationLines <> countedDonationLines + rejectedDonationLines Then
         Err.Raise vbObjectError + 1101, "UpdateCashierDonationCounts", _
                   "Donation-line reconciliation failed. No workbook output was changed."
     End If
@@ -162,7 +164,7 @@ Public Sub UpdateCashierDonationCounts()
     dashboard.Range("C12").Value = "Updated " & Format$(donationsCounted, "0") & _
                                    " donations; " & Format$(reviewCount, "0") & " need review. Save campaign workbook."
     dashboard.Range("C12").Font.Color = RGB(39, 78, 19)
-    MsgBox "The count-only summary was updated in:" & vbCrLf & sourceBook.FullName & vbCrLf & vbCrLf & _
+    MsgBox "The donation summary was updated in:" & vbCrLf & sourceBook.FullName & vbCrLf & vbCrLf & _
            "Donations counted: " & Format$(donationsCounted, "0") & vbCrLf & _
            "Records requiring review: " & Format$(reviewCount, "0") & vbCrLf & _
            "Source rows scanned: " & Format$(sourceRowsScanned, "0") & vbCrLf & vbCrLf & _
@@ -328,6 +330,7 @@ Private Function ProcessCampaign(ByVal sourceSheet As Worksheet, _
                                  ByRef sourceRowsScanned As Long, _
                                  ByRef donationLines As Long, _
                                  ByRef donationsCounted As Long, _
+                                 ByRef countedDonationLines As Long, _
                                  ByRef rejectedDonationLines As Long, _
                                  ByRef missingCashierCount As Long, _
                                  ByRef reviewCount As Long, _
@@ -348,6 +351,15 @@ Private Function ProcessCampaign(ByVal sourceSheet As Worksheet, _
     Dim columnIndex As Long
     Dim cashierIndex As Long
     Dim reconciliationCount As Long
+    Dim cashierAmounts As Object
+    Dim transactionCashiers As Object
+    Dim invalidTransactions As Object
+    Dim countedTransactions As Object
+    Dim amount As Variant
+    Dim groupReason As String
+    Dim groupAction As String
+    Dim amountValid As Boolean
+    Dim newDonation As Boolean
 
     lastRow = LastUsedRow(sourceSheet, xlValues)
     lastColumn = LastUsedColumn(sourceSheet, xlValues)
@@ -360,6 +372,44 @@ Private Function ProcessCampaign(ByVal sourceSheet As Worksheet, _
 
     Set cashierCounts = CreateObject("Scripting.Dictionary")
     cashierCounts.CompareMode = vbBinaryCompare
+    Set cashierAmounts = CreateObject("Scripting.Dictionary")
+    cashierAmounts.CompareMode = vbBinaryCompare
+    Set transactionCashiers = CreateObject("Scripting.Dictionary")
+    transactionCashiers.CompareMode = vbBinaryCompare
+    Set invalidTransactions = CreateObject("Scripting.Dictionary")
+    invalidTransactions.CompareMode = vbBinaryCompare
+    Set countedTransactions = CreateObject("Scripting.Dictionary")
+    countedTransactions.CompareMode = vbBinaryCompare
+
+    If sourceRowsScanned > 0 And transactionIdColumn > 0 Then
+        For rowIndex = LBound(sourceData, 1) To UBound(sourceData, 1)
+            description = NormalizeText(sourceData(rowIndex, descriptionColumn))
+            transactionId = NormalizeText(sourceData(rowIndex, transactionIdColumn))
+            If Len(transactionId) > 0 Then
+                groupReason = vbNullString
+                groupAction = vbNullString
+                cashier = vbNullString
+                cashierValid = ValidateCashier(sourceData(rowIndex, cashierColumn), _
+                                               cashier, groupReason, groupAction)
+                If Not cashierValid Then invalidTransactions(transactionId) = True
+                If transactionCashiers.Exists(transactionId) Then
+                    If StrComp(CStr(transactionCashiers(transactionId)), cashier, vbBinaryCompare) <> 0 Then
+                        invalidTransactions(transactionId) = True
+                    End If
+                Else
+                    transactionCashiers.Add transactionId, cashier
+                End If
+                If IsDonationLine(description) Then
+                    amountValid = ValidateDonationAmount(sourceData(rowIndex, amountColumn), _
+                                                         groupReason, groupAction)
+                    If Not amountValid Then invalidTransactions(transactionId) = True
+                ElseIf IsError(sourceData(rowIndex, descriptionColumn)) Or Len(description) = 0 Or _
+                       InStr(1, description, "Holiday Food Bank", vbTextCompare) > 0 Then
+                    invalidTransactions(transactionId) = True
+                End If
+            End If
+        Next rowIndex
+    End If
 
     If sourceRowsScanned > 0 Then
         For rowIndex = LBound(sourceData, 1) To UBound(sourceData, 1)
@@ -402,8 +452,32 @@ Private Function ProcessCampaign(ByVal sourceSheet As Worksheet, _
                 If Not cashierValid Then missingCashierCount = missingCashierCount + 1
                 Call ValidateDonationAmount(sourceData(rowIndex, amountColumn), _
                                             reviewReason, correctiveAction)
+                If transactionIdColumn > 0 Then
+                    If IsError(sourceData(rowIndex, transactionIdColumn)) Or _
+                       VarType(sourceData(rowIndex, transactionIdColumn)) = vbBoolean Then
+                        AppendReason reviewReason, "Transaction ID uses an unsupported value."
+                        AppendReason correctiveAction, "Correct the transaction identifier."
+                    End If
+                End If
+                If Len(transactionId) > 0 Then
+                    If invalidTransactions.Exists(transactionId) Then
+                        AppendReason reviewReason, "Transaction has invalid donation lines or conflicting cashiers."
+                        AppendReason correctiveAction, "Correct all donation lines for this transaction."
+                    End If
+                End If
                 If Len(reviewReason) = 0 Then
-                    AddCashierDonation cashierCounts, cashier, donationsCounted
+                    amount = DonationAmountValue(sourceData(rowIndex, amountColumn))
+                    newDonation = True
+                    If Len(transactionId) > 0 Then
+                        If countedTransactions.Exists(transactionId) Then
+                            newDonation = False
+                        Else
+                            countedTransactions.Add transactionId, True
+                        End If
+                    End If
+                    AddCashierDonation cashierCounts, cashierAmounts, cashier, amount, _
+                                       newDonation, donationsCounted
+                    countedDonationLines = countedDonationLines + 1
                 Else
                     rejectedDonationLines = rejectedDonationLines + 1
                     AddReview reviewRows, reviewIds, reviewCashiers, reviewDescriptions, _
@@ -437,11 +511,12 @@ ContinueRow:
         QuickSortStrings cashierKeys, LBound(cashierKeys), UBound(cashierKeys)
     End If
     If cashierCounts.Count > 0 Then
-        ReDim cashierData(1 To cashierCounts.Count, 1 To 2)
+        ReDim cashierData(1 To cashierCounts.Count, 1 To 3)
         For cashierIndex = 0 To cashierCounts.Count - 1
             key = cashierKeys(cashierIndex)
             cashierData(cashierIndex + 1, 1) = CStr(key)
             cashierData(cashierIndex + 1, 2) = CLng(cashierCounts(key))
+            cashierData(cashierIndex + 1, 3) = CDbl(cashierAmounts(key))
             reconciliationCount = reconciliationCount + CLng(cashierCounts(key))
         Next cashierIndex
     End If
@@ -488,7 +563,8 @@ Private Function InspectSummaryTarget(ByVal sourceBook As Workbook, _
     End If
 
     If StrComp(CStr(summary.Cells(1, OWNER_COLUMN).Value2), OWNER_MARKER, vbBinaryCompare) = 0 Then
-        If StrComp(CStr(summary.Cells(2, OWNER_COLUMN).Value2), OWNER_VERSION, vbBinaryCompare) <> 0 Then
+        If StrComp(CStr(summary.Cells(2, OWNER_COLUMN).Value2), OWNER_VERSION, vbBinaryCompare) <> 0 And _
+           StrComp(CStr(summary.Cells(2, OWNER_COLUMN).Value2), PREVIOUS_OWNER_VERSION, vbBinaryCompare) <> 0 Then
             Err.Raise vbObjectError + 1123, "InspectSummaryTarget", _
                       "The summary is owned by an unsupported application version. Preserve it and seek recovery guidance."
         End If
@@ -596,6 +672,9 @@ Private Function ValidateOwnedSummary(ByVal ws As Worksheet, _
     Dim reviewTitleRow As Long
     Dim reviewHeaderRow As Long
     Dim rowNumber As Long
+    Dim amountTotal As Variant
+    Dim countTotal As Long
+    Dim hasDollarTotals As Boolean
 
     outputLastRow = CLng(Val(ws.Cells(4, OWNER_COLUMN).Value2))
     If outputLastRow < 6 Or outputLastRow > ws.Rows.Count Then
@@ -606,6 +685,13 @@ Private Function ValidateOwnedSummary(ByVal ws As Worksheet, _
        StrComp(NormalizeText(ws.Cells(1, 2).Value2), "Number of Donations", vbBinaryCompare) <> 0 Then
         failureReason = "Count-only summary headings do not match."
         Exit Function
+    End If
+    hasDollarTotals = (StrComp(CStr(ws.Cells(2, OWNER_COLUMN).Value2), OWNER_VERSION, vbBinaryCompare) = 0)
+    If hasDollarTotals Then
+        If StrComp(NormalizeText(ws.Cells(1, 3).Value2), "Total Donations ($)", vbBinaryCompare) <> 0 Then
+            failureReason = "Donation dollar heading does not match."
+            Exit Function
+        End If
     End If
     grandTotalRow = FindLabel(ws, "Grand Total")
     If grandTotalRow < 2 Then
@@ -630,10 +716,29 @@ Private Function ValidateOwnedSummary(ByVal ws As Worksheet, _
             failureReason = "A cashier row is incomplete."
             Exit Function
         End If
+        If hasDollarTotals Then
+            If Not IsNumeric(ws.Cells(rowNumber, 3).Value2) Then
+                failureReason = "A cashier dollar total is missing or invalid."
+                Exit Function
+            End If
+            amountTotal = CDec(amountTotal) + CDec(ws.Cells(rowNumber, 3).Value2)
+            countTotal = countTotal + CLng(ws.Cells(rowNumber, 2).Value2)
+        End If
     Next rowNumber
     If Not IsNumeric(ws.Cells(grandTotalRow, 2).Value2) Then
         failureReason = "The grand-total count is invalid."
         Exit Function
+    End If
+    If hasDollarTotals Then
+        If Not IsNumeric(ws.Cells(grandTotalRow, 3).Value2) Then
+            failureReason = "The grand-total dollar value is missing or invalid."
+            Exit Function
+        End If
+        If countTotal <> CLng(ws.Cells(grandTotalRow, 2).Value2) Or _
+           CDec(amountTotal) <> CDec(ws.Cells(grandTotalRow, 3).Value2) Then
+            failureReason = "Cashier counts or dollar totals do not reconcile."
+            Exit Function
+        End If
     End If
 
     expectedFingerprint = CStr(ws.Cells(3, OWNER_COLUMN).Value2)
@@ -829,6 +934,8 @@ Private Sub WriteSummary(ByVal ws As Worksheet, ByVal cashierData As Variant, _
     Dim reviewHeaderRow As Long
     Dim reviewFirstRow As Long
     Dim outputLastRow As Long
+    Dim totalAmount As Variant
+    Dim cashierIndex As Long
 
     grandTotalRow = cashierCount + 2
     reviewTitleRow = grandTotalRow + 2
@@ -843,9 +950,18 @@ Private Sub WriteSummary(ByVal ws As Worksheet, ByVal cashierData As Variant, _
 
     ws.Cells(1, 1).Value2 = "Cashier ID"
     ws.Cells(1, 2).Value2 = "Number of Donations"
-    If cashierCount > 0 Then ws.Cells(2, 1).Resize(cashierCount, 2).Value2 = cashierData
+    ws.Cells(1, 3).Value2 = "Total Donations ($)"
+    If cashierCount > 0 Then ws.Cells(2, 1).Resize(cashierCount, 3).Value2 = cashierData
     ws.Cells(grandTotalRow, 1).Value2 = "Grand Total"
     ws.Cells(grandTotalRow, 2).Value2 = donationsCounted
+    totalAmount = CDec(0)
+    For cashierIndex = 1 To cashierCount
+        totalAmount = totalAmount + CDec(cashierData(cashierIndex, 3))
+    Next cashierIndex
+    If totalAmount > CDec(9999999999999#) + CDec(99) / CDec(100) Then
+        Err.Raise vbObjectError + 1151, "WriteSummary", "Donation total exceeds Excel's exact cent precision."
+    End If
+    ws.Cells(grandTotalRow, 3).Value2 = CDbl(totalAmount)
 
     ws.Cells(1, 4).Value2 = "Campaign Counts"
     ws.Cells(2, 4).Value2 = "Source rows scanned"
@@ -890,7 +1006,7 @@ Private Sub FormatSummary(ByVal ws As Worksheet, ByVal cashierCount As Long, _
                           ByVal grandTotalRow As Long, ByVal reviewTitleRow As Long, _
                           ByVal reviewHeaderRow As Long, ByVal reviewFirstRow As Long, _
                           ByVal outputLastRow As Long)
-    With ws.Range("A1:B1")
+    With ws.Range("A1:C1")
         .Font.Bold = True
         .Font.Color = RGB(255, 255, 255)
         .Interior.Color = RGB(44, 101, 90)
@@ -903,7 +1019,7 @@ Private Sub FormatSummary(ByVal ws As Worksheet, ByVal cashierCount As Long, _
         .Interior.Color = RGB(44, 101, 90)
         .HorizontalAlignment = xlCenter
     End With
-    With ws.Range("A" & grandTotalRow & ":B" & grandTotalRow)
+    With ws.Range("A" & grandTotalRow & ":C" & grandTotalRow)
         .Font.Bold = True
         .Font.Color = RGB(255, 255, 255)
         .Interior.Color = RGB(24, 61, 54)
@@ -921,6 +1037,7 @@ Private Sub FormatSummary(ByVal ws As Worksheet, ByVal cashierCount As Long, _
     ws.Range("D2:D8").Font.Bold = True
     ws.Range("E2:E8").NumberFormat = "0"
     ws.Range("B2:B" & grandTotalRow).NumberFormat = "0"
+    ws.Range("C2:C" & grandTotalRow).NumberFormat = "$#,##0.00"
     ws.Range("A1:G" & outputLastRow).VerticalAlignment = xlCenter
     ws.Range("A1:G" & outputLastRow).Borders.LineStyle = xlContinuous
     ws.Range("A1:G" & outputLastRow).Borders.Color = RGB(217, 226, 243)
@@ -997,6 +1114,9 @@ Private Function ValidateDonationAmount(ByVal value As Variant, _
             AppendReason correctiveAction, "Enter a positive amount using digits and an optional decimal point with at most two decimal places."
             Exit Function
         End If
+        On Error GoTo NumericConversionFailed
+        decimalValue = DonationAmountValue(value)
+        If decimalValue > CDec(9999999999999#) + CDec(99) / CDec(100) Then GoTo NumericConversionFailed
         ValidateDonationAmount = True
         Exit Function
     End If
@@ -1009,6 +1129,7 @@ Private Function ValidateDonationAmount(ByVal value As Variant, _
     On Error GoTo NumericConversionFailed
     Err.Clear
     decimalValue = CDec(value)
+    If decimalValue > CDec(9999999999999#) + CDec(99) / CDec(100) Then GoTo NumericConversionFailed
     If decimalValue <= 0 Then
         AppendReason reason, "Donation amount must be greater than zero."
         AppendReason correctiveAction, "Correct the source amount; zero and negative amounts are excluded."
@@ -1070,14 +1191,53 @@ Private Function IsPositiveInvariantAmount(ByVal textValue As String) As Boolean
     IsPositiveInvariantAmount = hasNonZeroDigit
 End Function
 
-Private Sub AddCashierDonation(ByVal counts As Object, ByVal cashier As String, _
-                               ByRef donationsCounted As Long)
-    If counts.Exists(cashier) Then
-        counts(cashier) = CLng(counts(cashier)) + 1
-    Else
-        counts.Add cashier, CLng(1)
+Private Function DonationAmountValue(ByVal value As Variant) As Variant
+    Dim textValue As String
+    Dim result As Variant
+    Dim fractionalDigits As Long
+    Dim afterDecimal As Boolean
+    Dim index As Long
+    Dim character As String
+
+    If VarType(value) <> vbString Then
+        DonationAmountValue = CDec(value)
+        Exit Function
     End If
-    donationsCounted = donationsCounted + 1
+    textValue = Trim$(CStr(value))
+    If Left$(textValue, 1) = "+" Then textValue = Mid$(textValue, 2)
+    result = CDec(0)
+    For index = 1 To Len(textValue)
+        character = Mid$(textValue, index, 1)
+        If character = "." Then
+            afterDecimal = True
+        Else
+            result = result * CDec(10) + CDec(AscW(character) - AscW("0"))
+            If afterDecimal Then fractionalDigits = fractionalDigits + 1
+        End If
+    Next index
+    If fractionalDigits = 1 Then result = result / CDec(10)
+    If fractionalDigits = 2 Then result = result / CDec(100)
+    DonationAmountValue = result
+End Function
+
+Private Sub AddCashierDonation(ByVal counts As Object, ByVal amounts As Object, _
+                               ByVal cashier As String, ByVal amount As Variant, _
+                               ByVal newDonation As Boolean, ByRef donationsCounted As Long)
+    Dim total As Variant
+    If Not counts.Exists(cashier) Then
+        counts.Add cashier, CLng(0)
+        amounts.Add cashier, CDec(0)
+    End If
+    total = CDec(amounts(cashier)) + CDec(amount)
+    If total > CDec(9999999999999#) + CDec(99) / CDec(100) Then
+        Err.Raise vbObjectError + 1111, "AddCashierDonation", _
+                  "Cashier donation total exceeds Excel's exact cent precision."
+    End If
+    amounts(cashier) = total
+    If newDonation Then
+        counts(cashier) = CLng(counts(cashier)) + 1
+        donationsCounted = donationsCounted + 1
+    End If
 End Sub
 
 Private Sub AddReview(ByRef rows() As Long, ByRef ids() As String, _

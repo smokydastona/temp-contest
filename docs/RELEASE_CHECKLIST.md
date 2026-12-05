@@ -4,7 +4,7 @@
 
 **BLOCKED — NOT APPROVED FOR PRODUCTION RELEASE — DESKTOP EXCEL VERIFICATION OUTSTANDING.** This environment cannot launch licensed desktop Excel. No workflow run or reviewed desktop test report is available. Source inspection, package checks, runner API authorization failures, and documentation are not proof of integration success.
 
-**Business-rule change not implemented:** The owner now requires a cashier ID, donation count, and combined donation dollar total per cashier. Repeated nonblank transaction IDs represent one donation with combined dollar values; blank IDs are counted per valid line. Conflicting cashiers are an error, and a transaction with an invalid amount must be excluded and reviewed as a whole. The current macro is still count-only and counts each qualifying line separately, so it does not meet these requirements.
+**Hard requirement — implemented, not verified in desktop Excel:** The summary must display each cashier ID, the total number of donations for that cashier, and the total donation dollar value for that cashier. Repeated nonblank transaction IDs represent one donation with combined dollar values; blank IDs are counted per valid line. Conflicting cashiers are an error, and a transaction with an invalid amount must be excluded and reviewed as a whole.
 
 ## Evidence-backed status
 
@@ -13,8 +13,8 @@
 | Authoritative `.bas` and embedded VBA source synchronized | PASS after local sync/test | Exact text comparison except line-ending convention; require **Verify embedded VBA** in branch protection |
 | Macro workbook ZIP integrity and one assigned button | PASS after local package test | `tests/test_workbook_structure.py` |
 | Shipped fixture contains synthetic test data and a blank summary | PASS after local package test | Synthetic fixture and workbook structure tests; no Excel round-trip evidence |
-| Published output contains counts/reconciliation/review only | NOT TESTED at runtime | Static contract test only; verify in desktop Excel |
-| Required transaction grouping and cashier dollar totals | NOT IMPLEMENTED | Replace the count-only contract and independently test duplicate IDs, blank IDs, conflicting cashiers, and invalid grouped lines |
+| Cashier ID, donation count, and donation dollar total for each cashier | NOT TESTED at runtime | Verify every cashier's fields in desktop Excel |
+| Required transaction grouping and combined dollar values | NOT TESTED at runtime | Run duplicate IDs, blank IDs, conflicting cashiers, and invalid grouped lines in desktop Excel |
 | VBA compiles in target Excel version | NOT TESTED | Open workbook and compile/run on licensed desktop Excel |
 | Candidate selection, full-path confirmation, and cancellation | NOT TESTED | Run numbered filename, candidate ambiguity, wrong-header, and user-confirmation integration cases |
 | Summary ownership and collision detection | NOT TESTED | Exercise blank, owned, legacy, and unrelated-content cases |
