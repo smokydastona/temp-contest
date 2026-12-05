@@ -1,0 +1,36 @@
+# Production gap analysis
+
+Audit date: 2026-12-05
+
+Decision: **NOT APPROVED FOR PRODUCTION**
+
+| ID | Severity | Confirmed gap or potential risk | Evidence / affected files | Correction required | Verification evidence |
+|---|---|---|---|---|---|
+| GAP-001 | P0 | Production VBA has not been compiled or executed in licensed desktop Excel. | `.xlsm`, `.bas`, `docs/RELEASE_CHECKLIST.md`; no reviewed Excel run/artifact is available. | Run Excel preflight and integration suite on the dedicated Windows runner; perform manual acceptance using the production workbook. | Successful compile/runtime report, logs, metadata, artifact review, and recorded physical button test. |
+| GAP-002 | P1 | Automated Excel integration run `47478564380` and recent sibling runs are awaiting maintainer approval; zero jobs executed. | Public run page says “awaiting approval”; REST API reports `action_required`, zero check runs/jobs, and no logs. | Maintainer approves the run through GitHub Actions, then reviews its output. | Run has jobs and completed reports; no longer pending approval. |
+| GAP-003 | P1 | Production workbook runtime and test instrumentation are not the same artifact: the workflow instruments a disposable `*-test.xlsm` copy and runs the harness through `Application.Run`. | `.github/workflows/excel-integration.yml`, `scripts/build_test_workbook.py`, `tests/vba/DonationCounterIntegration.bas`. | Keep injected failure/confirmation hooks out of production; add or complete a production-artifact compile/open check and retain a manual physical-button acceptance record. | Production `.xlsm` opens/compiles in target Excel; separate evidence identifies the test copy and manual production test. |
+| GAP-004 | P1 | The integration oracle is not an independent Python implementation and the existing broad VBA expected-value helper does not model transaction grouping. | `tests/vba/DonationCounterIntegration.bas`; added `tests/donation_reference.py` and `tests/test_donation_rules.py`. | Use the independent Python oracle to define expected results for exact synthetic cases and compare those results with desktop execution. | Automated model tests plus an Excel report comparing counts and dollar totals for grouped and invalid data. |
+| GAP-005 | P1 | The test harness calls the action assigned to the button with `Application.Run`; it does not physically click the button. | `RunUpdate` in `tests/vba/DonationCounterIntegration.bas`; `docs/TESTING.md`. | Complete a manual acceptance test using the normal dashboard UI, or introduce reliable and reviewable UI automation. | Recorded pass/fail for the physical click, prompt, update, and cancellation using the production artifact. |
+| GAP-006 | P1 | Self-hosted runner trust/isolation and runner-group authorization are not verifiable through the available GitHub API. A branch-local ref guard is not a security boundary. | `.github/workflows/excel-integration.yml`; repository settings endpoints return HTTP 403. | Restrict the runner group and access to trusted repository/branch workflows; use a dedicated isolated Windows account and runner version compatible with Node 24 actions. | Owner supplies settings evidence and confirms no untrusted pull-request code can execute on the runner. |
+| GAP-007 | P1 potential | Public history contains campaign snapshots with 162 transaction rows but no explicit mock markers. No personal-data match was found in the cashier column using simple email/phone/name-like checks; that is not proof of provenance or a complete privacy audit. | Historical blobs in commits `2c03942` and `11b2437`; repository documentation asserts synthetic data. | Owner confirms provenance and reviews all historical workbook fields/metadata before release. Do not rewrite history without separate approval. | Dated owner confirmation and a complete local privacy scan report without exposing data. |
+| GAP-008 | P2 | Branch protection and repository Actions policy are unverified; settings API calls returned HTTP 403. Secret-scanning alerts are likewise inaccessible, and CodeQL has no analysis yet. | GitHub branch-protection, Actions-permissions, and secret-alert endpoints; no code-scanning analysis found. | Owner configures required checks/reviews, protected `main`, restricted runners, and available security settings. Approve current workflow runs. | Authorized settings evidence and successful required-check/security-scan runs. |
+| GAP-009 | P2 | Performance evidence is incomplete. The harness now creates exact 162, 5k, 10k, 25k, and 50k-row workloads and logs timing/memory, but has not run in desktop Excel. No thresholds are approved, and workbook file sizes are not measured because the source copies are not saved. | `TestLargeLoads` in `tests/vba/DonationCounterIntegration.bas`; no Excel report. | Run the exact synthetic workloads and record environment, timings, memory where practical, and correctness. Explain the file-size limitation; set budgets before using measurements as release gates. | Reviewed report for every workload with no guessed thresholds and documented environment/limitations. |
+| GAP-010 | P2 | No versioned release, tag, checksums, or reproducible user-facing package exists. | No GitHub releases/tags; `docs/RELEASE_CHECKLIST.md`. | Produce a versioned package only after P0/P1 gates pass. | Verify included `.xlsm`, `.bas`, user guide, changelog, checksums, and release evidence against one commit. |
+| GAP-011 | P2 | Ahead branch `implementation/audit-remediation` adds rejection of exact duplicate donation rows, which conflicts with the current repeated-ID amount-combination rule. | Branch commits `5734cd5`, `787753a`; `Foodbank_Donation_Counter.bas` differs from `main`. | Do not merge this rule without explicit owner approval and a written requirement decision. | Reviewed pull request and tests for the approved duplicate-row semantics. |
+
+## Completed local remediation
+
+- Added an independent, pure-Python model for normalized descriptions, amount validation, cashier identity, transaction grouping, invalid groups, and reconciliation.
+- Added focused deterministic and seeded generated tests. These operate only on synthetic values and do not claim to execute VBA.
+- Added CodeQL, Gitleaks, dependency-review, Scorecard, and Dependabot configuration with immutable action references and bounded token permissions.
+- Added contributor/security/support guidance and issue/pull-request templates that prohibit real campaign data and scope changes without approval.
+- Updated the Excel workflow's core action pins and made it emit machine-readable and human-readable fallback reports when desktop execution does not produce them.
+
+## Required owner actions
+
+1. Approve the pending Actions workflows in GitHub and inspect the run logs/artifacts.
+2. Verify branch protection/rulesets and Actions runner-group restrictions from an authorized settings context.
+3. Confirm historical workbook provenance and approve a privacy review.
+4. Provide licensed desktop Excel and the isolated Windows runner, then complete automated and manual acceptance.
+
+Until these are complete, the production release decision remains blocked.

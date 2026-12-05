@@ -22,7 +22,7 @@
 | Error-path restoration warning | SOURCE AND SIMULATED TEST PRESENT; NOT TESTED | The test-only build simulates a failed setting report alongside an original error; exercise it in Excel and separately verify a real restoration failure |
 | Transaction cells/formulas/formats and unrelated sheets preserved | NOT TESTED | Review before/after snapshots from disposable workbook run |
 | Dollar-suffixed descriptions, round-ups, repeat execution, corrections, quantity handling, invalid-record review | NOT TESTED | Review machine-readable integration report |
-| 10,000-row and larger-load timing/memory behavior | NOT TESTED | Review recorded timings, memory observations, and pass status |
+| 162-, 5,000-, 10,000-, 25,000-, and 50,000-row timing/memory behavior | NOT TESTED | Review exact workload timings, memory observations, correctness, and environment; workbook file sizes are intentionally not measured because source copies are not saved |
 | Licensed/activated Excel runner with required labels | BLOCKED | Verify in the target GitHub Actions installation |
 | Physical dashboard button acceptance | NOT TESTED | Complete the manual acceptance procedure in `docs/TESTING.md` |
 | Self-hosted runner isolation and protected workflow | NOT VERIFIED | Require a dedicated account, runner group and protected main; a branch-local workflow guard alone can be bypassed by modified workflow code |
@@ -32,10 +32,13 @@
 | Performance budgets and expanded collision tests | INCOMPLETE | Collision cases are present but unrun; agree a target workload and measurable thresholds, then test in desktop Excel |
 | Test report and human-readable log reviewed | BLOCKED | No desktop Excel run is available |
 | Production release | BLOCKED | Every desktop integration gate must pass |
+| Independent Python rule model | PASS LOCALLY; NOT COMPARED WITH EXCEL | `tests/donation_reference.py` and `tests/test_donation_rules.py`; compare expected results with a desktop run |
+| CodeQL, Gitleaks, dependency review, and Scorecard workflows | CONFIGURED; REMOTE RESULTS PENDING | Workflows require maintainer approval and completed runs; configuration alone is not evidence |
+| Actions workflow approval | BLOCKED | Run `47478564380` is awaiting maintainer approval and has zero jobs; approve in GitHub Actions, then review its results |
 
 ## Historical inventory
 
-The complete available `main` history contains three campaign workbook versions: the current 5,000-row fixture has mock labels on every row; the two older 162-row versions have no classification column. The owner states those older records were synthetic, but labels or source provenance cannot independently establish that claim. The tracked historical file inventory found only the two workbook files among workbook- and report-like extensions; it does not cover deleted workflow artifacts, downloads, forks, or other external copies.
+The complete available `main` history contains three campaign workbook versions: the current 5,000-row fixture has mock labels on every row; the two older 162-row versions have no classification column. Repository documentation records those older records as synthetic, but the repository cannot independently establish that provenance. A local scan found no email-, phone-, or name-like matches in their cashier fields; this limited result is not a complete privacy review. Owner confirmation and review of all historical workbook fields/metadata remain required. The tracked historical file inventory does not cover deleted workflow artifacts, downloads, forks, or other external copies.
 
 ## Required desktop evidence record
 
@@ -43,7 +46,7 @@ The workflow artifact must include commit SHA, workflow run URL, Windows and Exc
 
 ## Release sequence
 
-1. Verify the dedicated runner labels, interactive session, activated desktop Excel, and test-only VBA project access. Do not change global macro security or Trust Center settings automatically.
+1. Approve pending GitHub Actions workflows; verify the dedicated runner labels, interactive session, activated desktop Excel, and test-only VBA project access. The self-hosted runner must support Node 24 actions. Do not change global macro security or Trust Center settings automatically.
 2. Manually dispatch **Excel Integration Tests** against the target commit. Confirm only disposable workbook copies are used.
 3. Review the report and log, including compile, button, identification/confirmation, invalid rows, repeats, source preservation, rollback, state restoration, and large-load outcomes.
 4. Resolve every failure or skipped requirement and rerun. Approve production only when the evidence is complete and independently reviewed.

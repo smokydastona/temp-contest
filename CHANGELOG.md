@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added an independent Python reference model and deterministic/generated regression tests for the documented transaction and currency rules.
+- Added repository security/governance guidance, Dependabot, CodeQL, Gitleaks, dependency review, Scorecard, and issue/pull-request templates.
+- Updated pinned workflow actions and ensured the Excel integration job records a `not_run` reason and uploads fallback reports when desktop execution does not produce artifacts.
 - Removed failure-injection controls from production VBA; the Excel workflow instruments a disposable test copy. Added conservative checks and unrun regression cases for additional summary-sheet metadata.
 - Implemented cashier donation counts and dollar totals with transaction-ID grouping and focused integration cases. Desktop Excel verification remains outstanding; production remains blocked.
 - Documented the outstanding transaction-based dollar-total requirement and manual button acceptance; added a main-ref preflight for Excel integration.

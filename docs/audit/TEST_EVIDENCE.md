@@ -1,0 +1,43 @@
+# Test evidence
+
+Audit date: 2026-12-05
+
+## Local results
+
+Environment: Linux, Python 3.12; dependencies installed in an isolated virtual environment from `tests/requirements-excel.txt`.
+
+| Check | Result | Evidence / boundary |
+|---|---|---|
+| Baseline repository test suite before new tests | PASS, 9 tests | `python -m unittest discover -s tests -p 'test_*.py' -v`; includes ZIP/package structure, fixture, macro button metadata, source synchronization, and test-hook isolation. |
+| Expanded repository suite after the Python reference model, static safeguards, and latest edits | PASS, 22 tests | `/tmp/temp-contest-audit-venv/bin/python -m unittest discover -s tests -p 'test_*.py' -v`; 12 reference-model tests and 10 workbook-structure tests passed. |
+| Embedded VBA extraction and synchronization | PASS | Exact source comparison after line-ending normalization; does not compile VBA or verify P-code. |
+| Campaign workbook package/fixture checks | PASS | ZIP integrity, sheet list, blank summary, 5,000 synthetic data rows, 250 mock cashier IDs, mock classifications, and no external links. |
+| Historical campaign workbook scan | POTENTIAL PROVENANCE GAP | Current 5,000-row fixture is mock-labelled. Two historical 162-row campaign snapshots have no explicit mock labels and 11 cashier-field values each; simple email/phone/name-like checks on that field returned no matches. This does not prove provenance or inspect external copies. |
+| Workflow file syntax | PASS | `/tmp/temp-contest-tools/actionlint -no-color`; actionlint 1.7.7 completed without findings. This does not validate PowerShell script syntax. |
+| Desktop Excel compilation/runtime | NOT RUN | No licensed desktop Excel in this environment. |
+| Physical dashboard button | NOT RUN | Existing harness invokes the button's `OnAction` via `Application.Run`. |
+| Windows runner workflow | NOT RUN | GitHub run `47478564380` awaits maintainer approval; it has zero jobs and no logs. |
+| GitHub branch protection / Actions runner settings | NOT VERIFIED | Settings endpoints returned HTTP 403 to the session integration. |
+| GitHub secret scanning alerts | NOT VERIFIED | Alerts endpoint returned HTTP 403; this is not evidence of zero alerts. |
+| CodeQL alerts | NOT AVAILABLE | API returned “no analysis found”. |
+
+## Independent reference-model coverage
+
+The Python model calculates counts and dollar totals from immutable synthetic rows using `Decimal`, normalized description/cashier/transaction keys, and transaction-level invalidation. It has focused cases for repeated and blank transaction IDs, combined dollar values, exact duplicate rows under the current contract, quantity independence, amount suffixes, round-ups, cashier whitespace/case/leading zeros, conflicting cashiers, invalid amount groups, malformed descriptions, empty input, deterministic repeat calculation, and reconciliation over seeded generated rows.
+
+The reference model is independent from the VBA code structure. It is not an Excel emulator. No desktop output has been compared with it yet.
+
+## Existing desktop harness evidence boundary
+
+`tests/vba/DonationCounterIntegration.bas` contains cases for transaction grouping, blank IDs, conflicting cashiers, invalid amounts, cancellation, collisions, recovery, source values/formulas/number formats, repeated execution, missing/duplicate/wrong headers, a reordered cashier column, and exact 162/5k/10k/25k/50k synthetic loads. However:
+
+- The workflow instruments a disposable test copy of the control workbook; it does not run the test hooks in the production artifact.
+- The macro is invoked by `Application.Run`, not by a physical click.
+- The broad VBA expected-value helper does not independently model transaction grouping.
+- The restore-warning case is injected and does not make a real Excel application-setting assignment fail.
+- The exact workload cases log timing and Excel memory observations, but they have not run in desktop Excel and do not establish approved performance budgets. Campaign copies remain unsaved to preserve source data, so generated workbook file sizes are not measured.
+- No run report, timing, memory, workbook-size measurement, compile result, or physical-button record exists yet.
+
+## Action run cause
+
+The public page for `47478564380` explicitly reports that the workflow is **awaiting approval from a maintainer**. The REST API reports `conclusion: action_required`, `total_count: 0` jobs, and zero check runs; the run has no logs. The owner action is to approve the workflow run in GitHub Actions and then inspect the jobs and artifacts. The API access available here cannot establish the repository-wide approval policy that caused this run to require approval.

@@ -9,6 +9,7 @@ The donation counter is intended to refresh a cashier summary in the campaign wo
 **NOT APPROVED FOR PRODUCTION RELEASE — DESKTOP EXCEL VERIFICATION OUTSTANDING.** Local package checks do not prove that VBA compiles or that the button, update, rollback, and preservation behavior work in licensed desktop Excel. Release requires a successful manually dispatched run and review of its uploaded report.
 
 The source implements cashier dollar totals and transaction grouping, but these changes have not been verified in desktop Excel. See [`docs/RELEASE_CHECKLIST.md`](docs/RELEASE_CHECKLIST.md) before use.
+The repository audit, requirements traceability, test evidence, and production gaps are recorded in [`docs/audit/`](docs/audit/).
 
 ## Workbooks and usage
 
@@ -18,7 +19,7 @@ The source implements cashier dollar totals and transaction grouping, but these 
 
 Open both workbooks in the same desktop Excel session. The macro excludes the control workbook, validates the campaign filename, worksheet, and required headers, rejects duplicate or unsafe candidates, then asks you to confirm the full path before changing the summary. It never saves the campaign workbook. Review the results and save it yourself. See [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md).
 
-Earlier versions of the campaign workbook in Git history also contained synthetic data, not actual cashier data. For actual use, supply your own authorized source workbook locally, with the expected name or a numbered copy such as `En - Holiday Foodbank Campaign(1).xlsx`. Do not commit real employee or transaction data to this public repository.
+Repository documentation records earlier campaign workbook versions as synthetic. The historical 162-row snapshots do not contain explicit mock-data labels, so this repository cannot independently prove their provenance; owner confirmation and privacy review remain outstanding. For actual use, supply your own authorized source workbook locally, with the expected name or a numbered copy such as `En - Holiday Foodbank Campaign(1).xlsx`. Do not commit real employee or transaction data to this public repository.
 
 ## Required counting and data handling
 
@@ -30,7 +31,7 @@ The summary sheet uses an ownership marker, version, and output fingerprint. Exi
 
 ## Development and verification
 
-Install test dependencies and run package/source checks:
+Install test dependencies and run workbook package, source-synchronization, static-safety, and independent reference-model checks:
 
 ```text
 python -m pip install -r tests/requirements-excel.txt
@@ -42,3 +43,5 @@ After every `.bas` change, run `python scripts/sync_embedded_vba.py` and include
 To recreate the public fixture from scratch, run `python scripts/generate_mock_campaign.py --force`. This overwrites the workbook with synthetic data; never use it on a real campaign workbook.
 
 The manually dispatched **Excel Integration Tests** workflow requires a dedicated Windows runner labeled `self-hosted`, `windows`, and `excel`, licensed and activated desktop Excel, and a logged-in interactive session. See [`tests/README.md`](tests/README.md), [`docs/TESTING.md`](docs/TESTING.md), and [`docs/RELEASE_CHECKLIST.md`](docs/RELEASE_CHECKLIST.md).
+
+Repository security checks are defined for CodeQL, Gitleaks, dependency review, and OpenSSF Scorecard. Their successful execution and the repository's branch-protection and runner settings must be verified by an authorized maintainer; configuration alone is not evidence that these gates are enforced.

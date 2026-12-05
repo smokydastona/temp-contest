@@ -1,0 +1,20 @@
+name: Product scope proposal
+description: Propose a change to the existing Excel/VBA donation-counter scope.
+title: "[Proposal]: "
+body:
+  - type: markdown
+    attributes:
+      value: No new product or business-rule change is approved by opening this issue. Obtain explicit owner approval before implementation.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem and intended outcome
+    validations:
+      required: true
+  - type: textarea
+    id: impact
+    attributes:
+      label: Business-rule, data, and compatibility impact
+      description: Explain how this proposal affects transaction counting, privacy, workbook compatibility, and user review.
+    validations:
+      required: true

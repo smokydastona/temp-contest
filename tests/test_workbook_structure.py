@@ -283,6 +283,18 @@ class WorkbookStructureTests(unittest.TestCase):
         self.assertIn("donation counts and dollar totals", dashboard)
         self.assertIn("Subtotal of Transactions $", source)
 
+    def test_production_macro_has_no_source_save_or_shell_execution(self):
+        source = SOURCE.read_text(encoding="cp1252")
+        self.assertNotRegex(
+            source,
+            r"(?im)^\s*(?:sourceBook|match)\.(?:Save|SaveAs|Close)\b",
+        )
+        self.assertNotRegex(source, r"(?i)\bApplication\s*\.\s*Run\b")
+        self.assertNotRegex(
+            source,
+            r'(?im)^\s*(?:Shell\b|CreateObject\s*\(\s*"WScript\.Shell")',
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

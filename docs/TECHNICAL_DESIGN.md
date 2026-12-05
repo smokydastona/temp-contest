@@ -44,3 +44,7 @@ Only the summary output sheet is modified. Transaction values, formulas, formats
 ## Embedded VBA boundary
 
 The synchronizer expands the standard module stream when necessary by extending its compound-file FAT chain, within the existing FAT-sector capacity. It rejects unsupported compound-file layouts and verifies the updated `.xlsm` ZIP, module path/stream, and extracted source. It does not regenerate or validate compiled VBA P-code. Actual compile, button operation, data-preservation, rollback, and test-report evidence must come from the dedicated desktop Excel workflow.
+
+## Independent reference model
+
+`tests/donation_reference.py` implements the documented counting rules independently in Python using synthetic immutable input records and `Decimal` currency arithmetic. It covers normalized text, qualification, cashier identity, transaction grouping, invalid groups, and reconciliation. The model is a separate correctness oracle for test cases; it neither invokes nor emulates Excel/VBA. Desktop integration evidence must still compare the production macro's results with expected outputs.

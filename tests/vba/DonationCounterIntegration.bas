@@ -128,6 +128,8 @@ Public Sub RunDonationCounterIntegrationTests()
     AssertUnrelatedSheet sourceBook
 
     TestWrongHeaders sourceSheet, cashierColumn, dashboard
+    TestReorderedCashierColumn sourceSheet, dashboard, counts, expectedReviews, _
+                               expectedLines, expectedMissingCashier
     TestRestoreFailureWarning sourceSheet, cashierColumn, dashboard
     TestDuplicateCandidate sourceBook, dashboard, duplicateFolder, duplicatePath, duplicateBook
     TestTransactionGrouping sourceSheet, dashboard, cashierColumn, descriptionColumn, _
@@ -433,6 +435,8 @@ End Sub
 
 Private Sub TestWrongHeaders(ByVal sourceSheet As Worksheet, ByVal cashierColumn As Long, _
                              ByVal dashboard As Worksheet)
+    Dim duplicateColumn As Long
+
     sourceSheet.Cells(1, cashierColumn).Value2 = "Incorrect Cashier"
     RunUpdate dashboard, "ERROR:"
     If InStr(1, CStr(dashboard.Range("C12").Value2), _
@@ -441,6 +445,47 @@ Private Sub TestWrongHeaders(ByVal sourceSheet As Worksheet, ByVal cashierColumn
                   "A same-name workbook with incorrect headers was accepted."
     End If
     sourceSheet.Cells(1, cashierColumn).Value2 = "Cashier"
+
+    sourceSheet.Cells(1, cashierColumn).ClearContents
+    RunUpdate dashboard, "ERROR:"
+    If InStr(1, CStr(dashboard.Range("C12").Value2), _
+             "header 'Cashier' is missing", vbTextCompare) = 0 Then
+        Err.Raise vbObjectError + 2013, "TestWrongHeaders", _
+                  "A source workbook without the Cashier header was accepted."
+    End If
+    sourceSheet.Cells(1, cashierColumn).Value2 = "Cashier"
+
+    duplicateColumn = LastUsedColumn(sourceSheet) + 1
+    sourceSheet.Cells(1, duplicateColumn).Value2 = "Cashier"
+    RunUpdate dashboard, "ERROR:"
+    If InStr(1, CStr(dashboard.Range("C12").Value2), _
+             "header 'Cashier' is missing or duplicated", vbTextCompare) = 0 Then
+        Err.Raise vbObjectError + 2014, "TestWrongHeaders", _
+                  "A duplicated Cashier header was accepted."
+    End If
+    sourceSheet.Cells(1, duplicateColumn).ClearContents
+End Sub
+
+Private Sub TestReorderedCashierColumn(ByVal sourceSheet As Worksheet, _
+                                       ByVal dashboard As Worksheet, _
+                                       ByVal counts As Object, _
+                                       ByVal expectedReviews As Long, _
+                                       ByVal expectedLines As Long, _
+                                       ByVal expectedMissingCashier As Long)
+    Dim cashierColumn As Long
+    Dim movedColumn As Long
+
+    cashierColumn = FindHeaderColumn(sourceSheet, LastUsedColumn(sourceSheet), "Cashier")
+    If cashierColumn = 0 Then
+        Err.Raise vbObjectError + 2015, "TestReorderedCashierColumn", _
+                  "The Cashier column was not found before reordering."
+    End If
+    movedColumn = LastUsedColumn(sourceSheet) + 1
+    sourceSheet.Columns(cashierColumn).Cut Destination:=sourceSheet.Columns(movedColumn)
+    RunUpdate dashboard, "Updated"
+    AssertSummary sourceSheet.Parent, counts, expectedReviews, expectedLines, _
+                  expectedMissingCashier
+    sourceSheet.Columns(movedColumn).Cut Destination:=sourceSheet.Columns(cashierColumn)
 End Sub
 
 Private Sub TestRestoreFailureWarning(ByVal sourceSheet As Worksheet, _
@@ -718,47 +763,62 @@ End Sub
 Private Sub TestLargeLoads(ByVal ws As Worksheet, ByVal cashierColumn As Long, _
                            ByVal descriptionColumn As Long, ByVal amountColumn As Long, _
                            ByVal quantityColumn As Long, ByVal dashboard As Worksheet)
-    Dim firstRow As Long
+    Dim originalLastRow As Long
+    Dim originalLastColumn As Long
+    Dim currentLastRow As Long
+    Dim currentLastColumn As Long
+    Dim originalData As Variant
+    Dim workloadSize As Variant
     Dim elapsedStart As Single
-    Dim elapsedTenThousand As Double
-    Dim elapsedFiftyThousand As Double
     Dim memoryBefore As Long
-    Dim memoryAfterTenThousand As Long
-    Dim memoryAfterFiftyThousand As Long
+    Dim memoryAfter As Long
+    Dim elapsedSeconds As Double
     Dim counts As Object
     Dim reviewCount As Long
     Dim donationLines As Long
     Dim missingCashierCount As Long
 
-    firstRow = LastUsedRow(ws) + 3
-    memoryBefore = Application.MemoryUsed
-    AddSyntheticRecords ws, firstRow, 10000, cashierColumn, descriptionColumn, _
-                        amountColumn, quantityColumn
-    CalculateExpected ws, cashierColumn, descriptionColumn, amountColumn, _
-                      counts, reviewCount, donationLines, missingCashierCount
-    elapsedStart = Timer
-    RunUpdate dashboard, "Updated"
-    elapsedTenThousand = Timer - elapsedStart
-    If elapsedTenThousand < 0 Then elapsedTenThousand = elapsedTenThousand + 86400
-    AssertSummary ws.Parent, counts, reviewCount, donationLines, missingCashierCount
-    memoryAfterTenThousand = Application.MemoryUsed
+    originalLastRow = LastUsedRow(ws)
+    originalLastColumn = LastUsedColumn(ws)
+    If originalLastRow > 1 Then
+        originalData = ws.Range(ws.Cells(2, 1), _
+                                ws.Cells(originalLastRow, originalLastColumn)).Formula
+    End If
 
-    AddSyntheticRecords ws, firstRow + 10002, 40000, cashierColumn, _
-                        descriptionColumn, amountColumn, quantityColumn
-    CalculateExpected ws, cashierColumn, descriptionColumn, amountColumn, _
-                      counts, reviewCount, donationLines, missingCashierCount
-    elapsedStart = Timer
-    RunUpdate dashboard, "Updated"
-    elapsedFiftyThousand = Timer - elapsedStart
-    If elapsedFiftyThousand < 0 Then elapsedFiftyThousand = elapsedFiftyThousand + 86400
-    AssertSummary ws.Parent, counts, reviewCount, donationLines, missingCashierCount
-    memoryAfterFiftyThousand = Application.MemoryUsed
+    For Each workloadSize In Array(162, 5000, 10000, 25000, 50000)
+        currentLastRow = LastUsedRow(ws)
+        currentLastColumn = LastUsedColumn(ws)
+        If currentLastRow > 1 Then
+            ws.Range(ws.Cells(2, 1), _
+                     ws.Cells(currentLastRow, currentLastColumn)).ClearContents
+        End If
+        AddSyntheticRecords ws, 2, CLng(workloadSize), cashierColumn, _
+                            descriptionColumn, amountColumn, quantityColumn
+        CalculateExpected ws, cashierColumn, descriptionColumn, amountColumn, _
+                          counts, reviewCount, donationLines, missingCashierCount
+        memoryBefore = Application.MemoryUsed
+        elapsedStart = Timer
+        RunUpdate dashboard, "Updated"
+        elapsedSeconds = Timer - elapsedStart
+        If elapsedSeconds < 0 Then elapsedSeconds = elapsedSeconds + 86400
+        AssertSummary ws.Parent, counts, reviewCount, donationLines, missingCashierCount
+        memoryAfter = Application.MemoryUsed
+        Debug.Print "LOAD rows=" & CStr(workloadSize) & _
+                    " seconds=" & Format$(elapsedSeconds, "0.00") & _
+                    " excel_memory_before=" & CStr(memoryBefore) & _
+                    " excel_memory_after=" & CStr(memoryAfter)
+    Next workloadSize
 
-    Debug.Print "LOAD rows=10000 seconds=" & Format$(elapsedTenThousand, "0.00") & _
-                " excel_memory_before=" & CStr(memoryBefore) & _
-                " excel_memory_after=" & CStr(memoryAfterTenThousand)
-    Debug.Print "LOAD rows=50000 seconds=" & Format$(elapsedFiftyThousand, "0.00") & _
-                " excel_memory_after=" & CStr(memoryAfterFiftyThousand)
+    currentLastRow = LastUsedRow(ws)
+    currentLastColumn = LastUsedColumn(ws)
+    If currentLastRow > 1 Then
+        ws.Range(ws.Cells(2, 1), _
+                 ws.Cells(currentLastRow, currentLastColumn)).ClearContents
+    End If
+    If originalLastRow > 1 Then
+        ws.Range(ws.Cells(2, 1), _
+                 ws.Cells(originalLastRow, originalLastColumn)).Formula = originalData
+    End If
 End Sub
 
 Private Sub TestSingleAndEmptyDataset(ByVal sourceBook As Workbook, _
