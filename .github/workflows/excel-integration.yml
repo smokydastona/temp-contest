@@ -47,6 +47,9 @@ jobs:
           $testDirectory = Join-Path $env:RUNNER_TEMP "foodbank-excel-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
           New-Item -ItemType Directory -Path $testDirectory -Force | Out-Null
           Copy-Item "En - Holiday Foodbank Campaign.xlsx" $testDirectory
+          Copy-Item "En - Holiday Foodbank Campaign.xlsx" (Join-Path $testDirectory "En - Holiday Foodbank Campaign(1).xlsx")
+          Copy-Item "En - Holiday Foodbank Campaign.xlsx" (Join-Path $testDirectory "En - Holiday Foodbank Campaign (12).xlsx")
+          Copy-Item "En - Holiday Foodbank Campaign.xlsx" (Join-Path $testDirectory "En - Holiday Foodbank Campaign (backup).xlsx")
           Copy-Item "Foodbank_Donation_Counter.xlsm" (Join-Path $testDirectory "Foodbank_Donation_Counter-test.xlsm")
           "FOODBANK_TEST_DIRECTORY=$testDirectory" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 

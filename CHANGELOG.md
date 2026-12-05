@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Require exact source-to-embedded VBA text equality apart from line endings, and check it on every push and pull request.
+- Accept numbered campaign workbook copies and donation descriptions with dollar-value suffixes; retain review of invalid transaction amounts and ambiguous sources.
 - Replaced monetary summary reporting with donation counts, nonfinancial reconciliation, and actionable review records.
 - Added explicit workbook candidate validation/confirmation, application-owned summary checks, staged output publication, rollback, and Excel-state restoration.
 - Removed the monetary report from the shipped campaign workbook template and updated the control dashboard and release documentation.

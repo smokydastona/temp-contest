@@ -80,54 +80,8 @@ def _compress_chunk(data: bytes) -> bytes:
     return header.to_bytes(2, "little") + compressed
 
 
-def _literal_chunk_size(length: int) -> int:
-    return 2 + length + math.ceil(length / 8)
-
-
-def _literal_whitespace_chunk(size: int) -> bytes:
-    length = next(
-        (candidate for candidate in range(1, 9) if _literal_chunk_size(candidate) == size),
-        None,
-    )
-    if length is None:
-        raise ValueError(f"Cannot encode a {size}-byte padding chunk.")
-    content = (b"\r\n" + b" " * (length - 2)) if length >= 2 else b" "
-    compressed = bytearray()
-    for token_index in range(0, len(content), 8):
-        group = content[token_index : token_index + 8]
-        compressed.append(0)
-        compressed.extend(group)
-    header = 0xB000 | (len(compressed) + 2 - 3)
-    return header.to_bytes(2, "little") + compressed
-
-
-def _pad_stream(compressed: bytes, stream_size: int) -> bytes:
-    remaining = stream_size - len(compressed)
-    if remaining < 0:
-        raise ValueError(
-            f"New compressed VBA source needs {len(compressed)} bytes, "
-            f"but the existing stream holds only {stream_size}."
-        )
-    result = bytearray(compressed)
-    while remaining > 11:
-        size = min(11, remaining)
-        if remaining - size in (1, 2, 3):
-            size -= 4 - (remaining - size)
-        if size < 4:
-            raise ValueError("Unable to pad the existing VBA stream safely.")
-        result.extend(_literal_whitespace_chunk(size))
-        remaining -= size
-    if remaining:
-        result.extend(_literal_whitespace_chunk(remaining))
-    if len(result) != stream_size:
-        raise AssertionError("VBA stream padding length mismatch.")
-    return bytes(result)
-
-
 def compress_source(source: str) -> bytes:
     source = source.replace("\r\n", "\n").replace("\r", "\n")
-    if not source.endswith("\n"):
-        source += "\n"
     data = source.replace("\n", "\r\n").encode("cp1252")
     stream = bytearray(b"\x01")
     for start in range(0, len(data), CHUNK_SIZE):
@@ -163,14 +117,11 @@ def _replace_stream(ole_bytes: bytes, module_path: str, replacement: bytes) -> b
         project_path.write_bytes(ole_bytes)
         with olefile.OleFileIO(str(project_path), write_mode=True) as compound:
             stream_size = compound.get_size(module_path)
-            if len(replacement) < stream_size:
-                raise ValueError("A shorter replacement must preserve the existing stream size.")
-
             sector_size = compound.sectorsize
             if sector_size != 512 or len(ole_bytes) < sector_size:
                 raise ValueError("Growing VBA streams requires a version-3 compound file.")
-            if stream_size < compound.minisectorcutoff:
-                raise ValueError("Growing mini-stream VBA modules is not supported.")
+            if stream_size < compound.minisectorcutoff or len(replacement) < compound.minisectorcutoff:
+                raise ValueError("Resizing mini-stream VBA modules is not supported.")
 
             module_name = module_path.rsplit("/", 1)[-1]
             entries = [
@@ -209,13 +160,18 @@ def _replace_stream(ole_bytes: bytes, module_path: str, replacement: bytes) -> b
             if len(fat_sector_ids) != fat_sector_count:
                 raise ValueError("The compound file FAT sector list is incomplete.")
 
+            free_sectors = [
+                index for index in range(old_sector_count)
+                if compound.fat[index] == 0xFFFFFFFF
+            ][:additional_count]
+            appended_count = additional_count - len(free_sectors)
             max_sector_count = fat_sector_count * (sector_size // 4)
-            if old_sector_count + additional_count > max_sector_count:
+            if old_sector_count + appended_count > max_sector_count:
                 raise ValueError("The compound file has insufficient FAT capacity to grow the VBA module.")
 
             expanded = bytearray(ole_bytes)
-            expanded.extend(b"\x00" * (additional_count * sector_size))
-            new_sector_ids = list(range(old_sector_count, old_sector_count + additional_count))
+            expanded.extend(b"\x00" * (appended_count * sector_size))
+            new_sector_ids = free_sectors + list(range(old_sector_count, old_sector_count + appended_count))
 
             def write_fat_entry(target_sector: int, value: int) -> None:
                 fat_sector = fat_sector_ids[target_sector // (sector_size // 4)]
@@ -233,6 +189,11 @@ def _replace_stream(ole_bytes: bytes, module_path: str, replacement: bytes) -> b
                     )
                     write_fat_entry(target_sector, next_sector)
                 chain.extend(new_sector_ids)
+            if needed_sectors < len(chain):
+                write_fat_entry(chain[needed_sectors - 1], 0xFFFFFFFE)
+                for target_sector in chain[needed_sectors:]:
+                    write_fat_entry(target_sector, 0xFFFFFFFF)
+                chain = chain[:needed_sectors]
 
             for index, target_sector in enumerate(chain[:needed_sectors]):
                 start = index * sector_size
@@ -267,17 +228,8 @@ def synchronize(workbook_path: Path, source_path: Path) -> None:
             raise ValueError("The workbook does not contain xl/vbaProject.bin.")
         project_bytes = original.read(VBA_PART)
 
-    module_path, stream_size = _find_module(project_bytes)
-    target_stream_size = stream_size
-    if len(compressed) > stream_size:
-        target_stream_size = max(
-            stream_size,
-            math.ceil(len(compressed) / 512) * 512,
-        )
-    while target_stream_size - len(compressed) in (1, 2, 3):
-        source += "\n"
-        compressed = compress_source(source)
-    replacement = _pad_stream(compressed, target_stream_size)
+    module_path, _ = _find_module(project_bytes)
+    replacement = compressed
     with tempfile.TemporaryDirectory(dir=workbook_path.parent) as temp_dir:
         temp_path = Path(temp_dir)
         project_path = temp_path / "vbaProject.bin"
@@ -294,9 +246,9 @@ def synchronize(workbook_path: Path, source_path: Path) -> None:
                 for _, _, filename, code in verify_parser.extract_macros()
                 if "UpdateCashierDonationCounts" in code
             ]
-            expected = source.replace("\r\n", "\n").replace("\r", "\n").strip()
+            expected = source.replace("\r\n", "\n").replace("\r", "\n")
             actual = (
-                extracted[0].replace("\r\n", "\n").replace("\r", "\n").strip()
+                extracted[0].replace("\r\n", "\n").replace("\r", "\n")
                 if len(extracted) == 1
                 else ""
             )

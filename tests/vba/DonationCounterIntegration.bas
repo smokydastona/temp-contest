@@ -1,6 +1,7 @@
 Option Explicit
 
 Private Const SOURCE_WORKBOOK As String = "En - Holiday Foodbank Campaign.xlsx"
+Private Const NUMBERED_WORKBOOK As String = "En - Holiday Foodbank Campaign(1).xlsx"
 Private Const SOURCE_SHEET As String = "Prioritization"
 Private Const SUMMARY_SHEET As String = "Cashier Donation Summary"
 Private Const RECOVERY_SHEET As String = "_DCCRecovery"
@@ -60,6 +61,35 @@ Public Sub RunDonationCounterIntegrationTests()
     dashboard.Range("C14").ClearContents
     dashboard.Range("J14:J16").ClearContents
     dashboard.Range(TEST_CONFIRM_CELL).Value2 = "TEST_CONFIRM"
+
+    Set sourceBook = Application.Workbooks.Open( _
+        Filename:=ThisWorkbook.Path & Application.PathSeparator & "En - Holiday Foodbank Campaign (backup).xlsx", _
+        UpdateLinks:=0, ReadOnly:=False, AddToMru:=False)
+    RunUpdate dashboard, "ERROR:"
+    If InStr(1, CStr(dashboard.Range("C12").Value2), _
+             "Open the campaign workbook", vbTextCompare) = 0 Then
+        Err.Raise vbObjectError + 2005, "RunDonationCounterIntegrationTests", _
+                  "A non-numbered campaign filename was accepted."
+    End If
+    sourceBook.Close SaveChanges:=False
+    Set sourceBook = Nothing
+
+    For Each stage In Array(NUMBERED_WORKBOOK, "En - Holiday Foodbank Campaign (12).xlsx")
+        Set sourceBook = Application.Workbooks.Open( _
+            Filename:=ThisWorkbook.Path & Application.PathSeparator & CStr(stage), _
+            UpdateLinks:=0, ReadOnly:=False, AddToMru:=False)
+        RunUpdate dashboard, "Updated"
+        If Not WorksheetExists(sourceBook, SUMMARY_SHEET) Then
+            Err.Raise vbObjectError + 2002, "RunDonationCounterIntegrationTests", _
+                      "The numbered campaign workbook was not updated."
+        End If
+        If CStr(sourceBook.Worksheets(SUMMARY_SHEET).Cells(1, 1).Value2) <> "Cashier ID" Then
+            Err.Raise vbObjectError + 2002, "RunDonationCounterIntegrationTests", _
+                      "The numbered campaign workbook did not receive the count summary."
+        End If
+        sourceBook.Close SaveChanges:=False
+        Set sourceBook = Nothing
+    Next stage
 
     Set sourceBook = Application.Workbooks.Open( _
         Filename:=ThisWorkbook.Path & Application.PathSeparator & SOURCE_WORKBOOK, _
@@ -150,9 +180,38 @@ Public Sub RunDonationCounterIntegrationTests()
     sourceSheet.Cells(testRow + 19, cashierColumn).Value2 = "ERROR-AMOUNT"
     sourceSheet.Cells(testRow + 19, descriptionColumn).Value2 = DONATION_DESCRIPTION
     sourceSheet.Cells(testRow + 19, amountColumn).Value = CVErr(xlErrDiv0)
+    AddTransaction sourceSheet, testRow + 21, cashierColumn, descriptionColumn, _
+                   amountColumn, quantityColumn, "DOLLAR-VARIANTS", DONATION_DESCRIPTION & " $2", 2, 1
+    AddTransaction sourceSheet, testRow + 22, cashierColumn, descriptionColumn, _
+                   amountColumn, quantityColumn, "DOLLAR-VARIANTS", DONATION_DESCRIPTION & " $5", 5, 1
+    AddTransaction sourceSheet, testRow + 23, cashierColumn, descriptionColumn, _
+                   amountColumn, quantityColumn, "DOLLAR-VARIANTS", DONATION_DESCRIPTION & " $10", 10, 1
+    AddTransaction sourceSheet, testRow + 24, cashierColumn, descriptionColumn, _
+                   amountColumn, quantityColumn, "DOLLAR-VARIANTS", "holiday food bank donation $0.25", 0.25, 1
+    AddTransaction sourceSheet, testRow + 25, cashierColumn, descriptionColumn, _
+                   amountColumn, quantityColumn, "DOLLAR-VARIANTS", DONATION_DESCRIPTION & " $0.01", 0.01, 1
+    AddTransaction sourceSheet, testRow + 26, cashierColumn, descriptionColumn, _
+                   amountColumn, quantityColumn, "BAD-SUFFIX", DONATION_DESCRIPTION & " $2 extra", 2, 1
+    AddTransaction sourceSheet, testRow + 27, cashierColumn, descriptionColumn, _
+                   amountColumn, quantityColumn, "BAD-SUFFIX", DONATION_DESCRIPTION & " $1.234", 2, 1
+    AddTransaction sourceSheet, testRow + 28, cashierColumn, descriptionColumn, _
+                   amountColumn, quantityColumn, "BAD-SUFFIX", DONATION_DESCRIPTION & " $", 2, 1
+    AddTransaction sourceSheet, testRow + 29, cashierColumn, descriptionColumn, _
+                   amountColumn, quantityColumn, "DOLLAR-VARIANTS", DONATION_DESCRIPTION & " $0", 0.25, 1
+    AddTransaction sourceSheet, testRow + 30, cashierColumn, descriptionColumn, _
+                   amountColumn, quantityColumn, "DOLLAR-INVALID", DONATION_DESCRIPTION & " $5", 0, 1
 
     CalculateExpected sourceSheet, cashierColumn, descriptionColumn, amountColumn, _
                       counts, expectedReviews, expectedLines, expectedMissingCashier
+    If Not counts.Exists("DOLLAR-VARIANTS") Then
+        Err.Raise vbObjectError + 2003, "RunDonationCounterIntegrationTests", _
+                  "Dollar-suffixed donation descriptions were not expected."
+    End If
+    If CLng(counts("DOLLAR-VARIANTS")) <> 6 Or counts.Exists("BAD-SUFFIX") Or _
+       counts.Exists("DOLLAR-INVALID") Then
+        Err.Raise vbObjectError + 2004, "RunDonationCounterIntegrationTests", _
+                  "Dollar-suffixed test expectations are incorrect."
+    End If
     RunUpdate dashboard, "Updated"
     AssertSummary sourceBook, counts, expectedReviews, expectedLines, _
                   expectedMissingCashier
@@ -303,7 +362,7 @@ Private Sub TestDuplicateCandidate(ByVal sourceBook As Workbook, _
                       "foodbank-duplicate-" & Format$(Now, "yyyymmddhhnnss") & _
                       CStr(Int(Timer * 100))
     MkDir duplicateFolder
-    duplicatePath = duplicateFolder & Application.PathSeparator & SOURCE_WORKBOOK
+    duplicatePath = duplicateFolder & Application.PathSeparator & NUMBERED_WORKBOOK
     sourceBook.SaveCopyAs duplicatePath
     Set duplicateBook = Application.Workbooks.Open( _
         Filename:=duplicatePath, UpdateLinks:=0, ReadOnly:=False, AddToMru:=False)
@@ -311,7 +370,7 @@ Private Sub TestDuplicateCandidate(ByVal sourceBook As Workbook, _
     If InStr(1, CStr(dashboard.Range("C12").Value2), _
              "More than one open workbook", vbTextCompare) = 0 Then
         Err.Raise vbObjectError + 2011, "TestDuplicateCandidate", _
-                  "Two same-name campaign workbooks were not rejected."
+                  "An original and a numbered campaign workbook were not rejected as ambiguous."
     End If
     duplicateBook.Close SaveChanges:=False
     Set duplicateBook = Nothing
@@ -610,9 +669,13 @@ Private Sub CalculateExpected(ByVal ws As Worksheet, ByVal cashierColumn As Long
     Dim malformedDescription As Boolean
     Dim hasData As Boolean
     Dim key As Variant
+    Dim donationPattern As Object
 
     Set counts = CreateObject("Scripting.Dictionary")
     counts.CompareMode = vbBinaryCompare
+    Set donationPattern = CreateObject("VBScript.RegExp")
+    donationPattern.IgnoreCase = True
+    donationPattern.Pattern = "^holiday food bank donation( *\$([0-9]+(\.[0-9]{1,2})?|\.[0-9]{1,2}))?$"
     reviewCount = 0
     donationLines = 0
     missingCashierCount = 0
@@ -628,7 +691,7 @@ Private Sub CalculateExpected(ByVal ws As Worksheet, ByVal cashierColumn As Long
             (Not IsEmpty(descriptionValue) And Not IsNull(descriptionValue) And _
              VarType(descriptionValue) <> vbString)
 
-        If StrComp(description, DONATION_DESCRIPTION, vbTextCompare) = 0 Then
+        If donationPattern.Test(description) Then
             donationLines = donationLines + 1
             If Not validCashier Then missingCashierCount = missingCashierCount + 1
             If Not validCashier Or Not ValidTestAmount(amountValue) Then

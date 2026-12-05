@@ -213,7 +213,7 @@ Private Function FindCampaignWorkbook(ByRef sourceSheet As Worksheet, _
 
     For Each candidate In Application.Workbooks
         If Not (candidate Is ThisWorkbook) Then
-            If StrComp(candidate.Name, SOURCE_WORKBOOK, vbTextCompare) = 0 Then
+            If IsCampaignWorkbookName(candidate.Name) Then
                 matches = matches + 1
                 Set match = candidate
             End If
@@ -222,13 +222,12 @@ Private Function FindCampaignWorkbook(ByRef sourceSheet As Worksheet, _
 
     If matches = 0 Then
         Err.Raise vbObjectError + 1000, "FindCampaignWorkbook", _
-                  "Open the expected campaign workbook '" & SOURCE_WORKBOOK & _
-                  "' in this Excel session. The counter workbook is never used as a source."
+                  "Open the campaign workbook '" & SOURCE_WORKBOOK & _
+                  "' (or a numbered copy) in this Excel session. The counter workbook is never used as a source."
     End If
     If matches > 1 Then
         Err.Raise vbObjectError + 1001, "FindCampaignWorkbook", _
-                  "More than one open workbook is named '" & SOURCE_WORKBOOK & _
-                  "'. Close duplicates, then try again."
+                  "More than one open workbook matches the campaign filename. Close the other candidates, then try again."
     End If
     If Len(match.Path) = 0 Then
         Err.Raise vbObjectError + 1002, "FindCampaignWorkbook", _
@@ -246,11 +245,36 @@ Private Function FindCampaignWorkbook(ByRef sourceSheet As Worksheet, _
                                   descriptionColumn, amountColumn, _
                                   transactionIdColumn, candidateReason) Then
         Err.Raise vbObjectError + 1005, "FindCampaignWorkbook", _
-                  "The workbook named '" & SOURCE_WORKBOOK & "' is not a valid campaign source: " & _
+                  "The workbook named '" & match.Name & "' is not a valid campaign source: " & _
                   candidateReason
     End If
 
     Set FindCampaignWorkbook = match
+End Function
+
+Private Function IsCampaignWorkbookName(ByVal workbookName As String) As Boolean
+    Dim baseName As String
+    Dim suffix As String
+    Dim index As Long
+    Dim digit As String
+
+    baseName = Left$(SOURCE_WORKBOOK, Len(SOURCE_WORKBOOK) - Len(".xlsx"))
+    If StrComp(workbookName, SOURCE_WORKBOOK, vbTextCompare) = 0 Then
+        IsCampaignWorkbookName = True
+        Exit Function
+    End If
+    If Len(workbookName) <= Len(baseName) + Len(".xlsx") Then Exit Function
+    If StrComp(Left$(workbookName, Len(baseName)), baseName, vbTextCompare) <> 0 Then Exit Function
+    If StrComp(Right$(workbookName, Len(".xlsx")), ".xlsx", vbTextCompare) <> 0 Then Exit Function
+    suffix = Trim$(Mid$(workbookName, Len(baseName) + 1, _
+                        Len(workbookName) - Len(baseName) - Len(".xlsx")))
+    If Len(suffix) < 3 Then Exit Function
+    If Left$(suffix, 1) <> "(" Or Right$(suffix, 1) <> ")" Then Exit Function
+    For index = 2 To Len(suffix) - 1
+        digit = Mid$(suffix, index, 1)
+        If digit < "0" Or digit > "9" Then Exit Function
+    Next index
+    IsCampaignWorkbookName = True
 End Function
 
 Private Function ValidateSourceWorkbook(ByVal sourceBook As Workbook, _
@@ -1111,7 +1135,38 @@ Private Function FindHeaderColumn(ByVal ws As Worksheet, ByVal lastColumn As Lon
 End Function
 
 Private Function IsDonationLine(ByVal description As String) As Boolean
-    IsDonationLine = (StrComp(description, DONATION_DESCRIPTION, vbTextCompare) = 0)
+    Dim suffix As String
+    Dim character As String
+    Dim index As Long
+    Dim decimalPosition As Long
+    Dim digitCount As Long
+
+    If StrComp(description, DONATION_DESCRIPTION, vbTextCompare) = 0 Then
+        IsDonationLine = True
+        Exit Function
+    End If
+    If Len(description) <= Len(DONATION_DESCRIPTION) Then Exit Function
+    If StrComp(Left$(description, Len(DONATION_DESCRIPTION)), _
+               DONATION_DESCRIPTION, vbTextCompare) <> 0 Then Exit Function
+    suffix = Trim$(Mid$(description, Len(DONATION_DESCRIPTION) + 1))
+    If Left$(suffix, 1) <> "$" Then Exit Function
+    suffix = Mid$(suffix, 2)
+    For index = 1 To Len(suffix)
+        character = Mid$(suffix, index, 1)
+        If character = "." Then
+            If decimalPosition > 0 Then Exit Function
+            decimalPosition = index
+        ElseIf character >= "0" And character <= "9" Then
+            digitCount = digitCount + 1
+        Else
+            Exit Function
+        End If
+    Next index
+    If digitCount = 0 Then Exit Function
+    If decimalPosition > 0 Then
+        If Len(suffix) - decimalPosition < 1 Or Len(suffix) - decimalPosition > 2 Then Exit Function
+    End If
+    IsDonationLine = True
 End Function
 
 Private Function RangeTo2D(ByVal sourceRange As Range) As Variant

@@ -8,7 +8,7 @@ The donation counter refreshes a **donation-count-only** cashier summary in the 
 
 ## Workbooks and usage
 
-- `En - Holiday Foodbank Campaign.xlsx` is the source transaction workbook. Keep it as `.xlsx`.
+- `En - Holiday Foodbank Campaign.xlsx` (or a numbered copy such as `En - Holiday Foodbank Campaign(1).xlsx`) is the source transaction workbook. Keep it as `.xlsx`.
 - `Foodbank_Donation_Counter.xlsm` is the separate control workbook. Its single prominent button is **UPDATE DONATION COUNTS**.
 - `Foodbank_Donation_Counter.bas` is the authoritative VBA source.
 
@@ -16,7 +16,7 @@ Open both workbooks in the same desktop Excel session. The macro excludes the co
 
 ## Counting and data handling
 
-Only a trimmed, case-insensitive exact `Item Description` value of `Holiday Food Bank Donation` qualifies. One source line counts as one donation; `Items Quantity` is not used. Cashier IDs are trimmed and internal whitespace is normalized, while case distinctions and leading-zero text IDs remain distinct.
+The normalized `Item Description` must be `Holiday Food Bank Donation`, optionally followed by a dollar value such as `$2`, `$5`, `$10`, or `$0.25`. Matching ignores case. Any positive transaction amount in whole cents, including round-ups, can count; zero, negative, and invalid amounts require review. One qualifying source line counts as one donation; `Items Quantity` is not used. Cashier IDs are trimmed and internal whitespace is normalized, while case distinctions and leading-zero text IDs remain distinct.
 
 The published summary contains cashier donation counts, nonfinancial reconciliation counts, and review-required records; it has no monetary totals or financial KPIs. Amounts are validated internally and never reported. Invalid donation lines and ambiguous or malformed records are visible in the review section with source row, reason, and corrective action. Source transaction cells are not modified.
 
@@ -31,6 +31,6 @@ python -m pip install -r tests/requirements-excel.txt
 python -m unittest discover -s tests -p "test_*.py" -v
 ```
 
-`scripts/sync_embedded_vba.py` embeds the `.bas` source in the existing workbook and verifies the extracted source. It can extend the module stream within the workbook's existing compound-file FAT capacity. It does not compile or regenerate VBA P-code.
+After every `.bas` change, run `python scripts/sync_embedded_vba.py` and include the updated `.xlsm` in the same change. The embedded module must match the complete `.bas` text exactly, except for Windows versus Unix line endings. The **Verify embedded VBA** check runs on pushes and pull requests; configure it as a required branch-protection check to block mismatched merges. The synchronizer resizes the module stream within the existing compound-file FAT capacity; it does not compile or regenerate VBA P-code, so desktop Excel verification remains required.
 
 The manually dispatched **Excel Integration Tests** workflow requires a dedicated Windows runner labeled `self-hosted`, `windows`, and `excel`, licensed and activated desktop Excel, and a logged-in interactive session. See [`tests/README.md`](tests/README.md), [`docs/TESTING.md`](docs/TESTING.md), and [`docs/RELEASE_CHECKLIST.md`](docs/RELEASE_CHECKLIST.md).

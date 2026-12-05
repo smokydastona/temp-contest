@@ -8,16 +8,16 @@
 
 | Requirement | Status | Evidence / remaining work |
 |---|---|---|
-| Authoritative `.bas` and embedded VBA source synchronized | PASS after local sync/test | `scripts/sync_embedded_vba.py`; package/source test |
+| Authoritative `.bas` and embedded VBA source synchronized | PASS after local sync/test | Exact text comparison except line-ending convention; require **Verify embedded VBA** in branch protection |
 | Macro workbook ZIP integrity and one assigned button | PASS after local package test | `tests/test_workbook_structure.py` |
 | Source transaction sheet retained; shipped summary template has no report values | PASS after local package test | Workbook package structural test; no Excel round-trip evidence |
 | Published output contains counts/reconciliation/review only | NOT TESTED at runtime | Static contract test only; verify in desktop Excel |
 | VBA compiles in target Excel version | NOT TESTED | Open workbook and compile/run on licensed desktop Excel |
-| Candidate selection, full-path confirmation, and cancellation | NOT TESTED | Run candidate ambiguity, wrong-header, and user-confirmation integration cases |
+| Candidate selection, full-path confirmation, and cancellation | NOT TESTED | Run numbered filename, candidate ambiguity, wrong-header, and user-confirmation integration cases |
 | Summary ownership and collision detection | NOT TESTED | Exercise blank, owned, legacy, and unrelated-content cases |
 | Backup, rollback, cleanup, and Excel-state restoration | NOT TESTED | Review every injected-failure result and recovery sheet |
 | Transaction cells/formulas/formats and unrelated sheets preserved | NOT TESTED | Review before/after snapshots from disposable workbook run |
-| Repeat execution, corrections, quantity handling, invalid-record review | NOT TESTED | Review machine-readable integration report |
+| Dollar-suffixed descriptions, round-ups, repeat execution, corrections, quantity handling, invalid-record review | NOT TESTED | Review machine-readable integration report |
 | 10,000-row and larger-load timing/memory behavior | NOT TESTED | Review recorded timings, memory observations, and pass status |
 | Licensed/activated Excel runner with required labels | BLOCKED | Verify in the target GitHub Actions installation |
 | Test report and human-readable log reviewed | BLOCKED | No desktop Excel run is available |
