@@ -3,6 +3,7 @@ Option Explicit
 Private Const SOURCE_WORKBOOK As String = "En - Holiday Foodbank Campaign.xlsx"
 Private Const SOURCE_SHEET As String = "Prioritization"
 Private Const SUMMARY_SHEET As String = "Cashier Donation Summary"
+' Count qualifying transaction lines once; do not multiply counts by quantity.
 Private Const DONATION_TEXT As String = "Holiday Food Bank Donation"
 
 Public Sub UpdateCashierDonationCounts()

@@ -8,6 +8,6 @@ The workflow uses the Excel VBA Devkit pinned to commit `0e2270108cc5e8e917d3d21
 
 Test output and the Devkit JSON report are uploaded as the `excel-integration-results` artifact. This workflow has not been run from this session, and this session cannot inspect whether the repository already has a matching runner.
 
-## Manual desktop check
+## VBA source module
 
-On Windows, run `Inspect_Run_Foodbank_Macro.bat` from the repository folder. It opens or reuses desktop Excel, opens both workbooks, runs `UpdateCashierDonationCounts`, writes `Excel_Macro_Run_Log.txt`, and leaves both workbooks open. It does not save the campaign workbook automatically.
+`Foodbank_Donation_Counter.bas` is the readable, exportable VBA module containing `UpdateCashierDonationCounts`. The `.xlsm` already contains this macro; the `.bas` file is provided for inspection or manual VBA-editor import and is not a launcher.
