@@ -332,6 +332,7 @@ Private Sub TestTransactionGrouping(ByVal ws As Worksheet, ByVal dashboard As Wo
     Dim summary As Worksheet
     Dim rowNumber As Long
     Dim found As Boolean
+    Dim extraColumn As Long
 
     idColumn = FindHeaderColumn(ws, LastUsedColumn(ws), "Transaction ID")
     If idColumn = 0 Then Err.Raise vbObjectError + 2090, "TestTransactionGrouping", "Transaction ID header missing."
@@ -380,6 +381,17 @@ Private Sub TestTransactionGrouping(ByVal ws As Worksheet, ByVal dashboard As Wo
     AddTransaction ws, firstRow + 14, cashierColumn, descriptionColumn, amountColumn, quantityColumn, _
                    "BAD-GROUP-DUP", DONATION_DESCRIPTION, 2, 1
     ws.Cells(firstRow + 14, idColumn).Value2 = "TEST-DUPLICATE"
+    AddTransaction ws, firstRow + 15, cashierColumn, descriptionColumn, amountColumn, quantityColumn, _
+                   "BLANK-ID-DUP", DONATION_DESCRIPTION, 5, 1
+    AddTransaction ws, firstRow + 16, cashierColumn, descriptionColumn, amountColumn, quantityColumn, _
+                   "BLANK-ID-DUP", DONATION_DESCRIPTION, 5, 1
+    AddTransaction ws, firstRow + 17, cashierColumn, descriptionColumn, amountColumn, quantityColumn, _
+                   "ERROR-DUP", DONATION_DESCRIPTION, 4, 1
+    ws.Cells(firstRow + 17, idColumn).Value2 = "TEST-ERROR-DUPLICATE"
+    extraColumn = LastUsedColumn(ws) + 1
+    ws.Cells(firstRow + 17, extraColumn).Value = CVErr(xlErrNA)
+    ws.Cells(firstRow + 18, 1).Resize(1, extraColumn).Value2 = _
+        ws.Cells(firstRow + 17, 1).Resize(1, extraColumn).Value2
 
     RunUpdate dashboard, "Updated"
     Set summary = ws.Parent.Worksheets(SUMMARY_SHEET)
@@ -399,6 +411,18 @@ Private Sub TestTransactionGrouping(ByVal ws As Worksheet, ByVal dashboard As Wo
     If Not found Then Err.Raise vbObjectError + 2093, "TestTransactionGrouping", "Grouped cashier missing."
     AssertReviewReason summary, "Transaction has invalid donation lines or conflicting cashiers"
     AssertReviewReason summary, "Duplicate source rows share the transaction ID"
+    If Not FindCashierTotals(summary, "BLANK-ID-DUP", 2, CDec(10)) Then
+        Err.Raise vbObjectError + 2096, "TestTransactionGrouping", _
+                  "Identical rows with blank transaction IDs were not counted per line."
+    End If
+    If FindCashierRow(summary, "BAD-GROUP-DUP") > 0 Then
+        Err.Raise vbObjectError + 2097, "TestTransactionGrouping", _
+                  "The duplicate transaction group was included in cashier totals."
+    End If
+    If FindCashierRow(summary, "ERROR-DUP") > 0 Then
+        Err.Raise vbObjectError + 2098, "TestTransactionGrouping", _
+                  "Rows containing identical Excel error values were not rejected."
+    End If
     RunUpdate dashboard, "Updated"
     Set summary = ws.Parent.Worksheets(SUMMARY_SHEET)
     totalRow = FindLabel(summary, "Grand Total")
@@ -428,7 +452,7 @@ Private Sub TestTransactionGrouping(ByVal ws As Worksheet, ByVal dashboard As Wo
         End If
     Next rowNumber
     If Not found Then Err.Raise vbObjectError + 2095, "TestTransactionGrouping", "Corrected duplicate group missing."
-    ws.Rows(firstRow & ":" & firstRow + 14).ClearContents
+    ws.Rows(firstRow & ":" & firstRow + 18).ClearContents
     RunUpdate dashboard, "Updated"
 End Sub
 
@@ -1302,6 +1326,35 @@ Private Function FindLabel(ByVal ws As Worksheet, ByVal label As String) As Long
                 FindLabel = rowNumber
                 Exit Function
             End If
+        End If
+    Next rowNumber
+End Function
+
+Private Function FindCashierTotals(ByVal ws As Worksheet, ByVal cashier As String, _
+                                   ByVal expectedCount As Long, _
+                                   ByVal expectedAmount As Variant) As Boolean
+    Dim rowNumber As Long
+    Dim totalRow As Long
+
+    totalRow = FindLabel(ws, "Grand Total")
+    For rowNumber = 2 To totalRow - 1
+        If StrComp(CStr(ws.Cells(rowNumber, 1).Value2), cashier, vbBinaryCompare) = 0 Then
+            FindCashierTotals = (CLng(ws.Cells(rowNumber, 2).Value2) = expectedCount And _
+                                 CDec(ws.Cells(rowNumber, 3).Value2) = CDec(expectedAmount))
+            Exit Function
+        End If
+    Next rowNumber
+End Function
+
+Private Function FindCashierRow(ByVal ws As Worksheet, ByVal cashier As String) As Long
+    Dim rowNumber As Long
+    Dim totalRow As Long
+
+    totalRow = FindLabel(ws, "Grand Total")
+    For rowNumber = 2 To totalRow - 1
+        If StrComp(CStr(ws.Cells(rowNumber, 1).Value2), cashier, vbBinaryCompare) = 0 Then
+            FindCashierRow = rowNumber
+            Exit Function
         End If
     Next rowNumber
 End Function

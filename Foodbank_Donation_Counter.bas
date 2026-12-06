@@ -1537,7 +1537,9 @@ Private Function BuildSourceRowSignature(ByVal sourceData As Variant, _
 
     For columnIndex = 1 To lastColumn
         value = sourceData(rowIndex, columnIndex)
-        If IsNull(value) Or IsEmpty(value) Then
+        If IsError(value) Then
+            token = "ERROR:" & CStr(value)
+        ElseIf IsNull(value) Or IsEmpty(value) Then
             token = vbNullString
         Else
             token = CStr(value)

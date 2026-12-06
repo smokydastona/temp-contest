@@ -87,6 +87,21 @@ class DonationReferenceTests(unittest.TestCase):
                 self.assertEqual(sum(result.amounts.values()), Decimal("10.00"))
                 self.assertEqual(result.reviews, [])
 
+    def test_exact_duplicate_rows_with_excel_error_cells_are_reviewed(self) -> None:
+        rows = [
+            SourceRow(2, "CASHIER-1", DONATION_DESCRIPTION, 4, "ERROR-CELL-DUP",
+                     additional_values=(ExcelError("#N/A"),)),
+            SourceRow(3, "CASHIER-1", DONATION_DESCRIPTION, 4, "ERROR-CELL-DUP",
+                     additional_values=(ExcelError("#N/A"),)),
+        ]
+
+        result = calculate(rows)
+
+        self.assertEqual(result.counts, {})
+        self.assertEqual(result.amounts, {})
+        self.assertEqual(result.rejected_lines, 2)
+        self.assertTrue(all("Duplicate source rows" in item.reason for item in result.reviews))
+
     def test_blank_transaction_ids_count_per_valid_line_and_quantity_is_irrelevant(self) -> None:
         result = calculate(
             [
