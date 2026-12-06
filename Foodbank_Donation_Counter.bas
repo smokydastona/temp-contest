@@ -346,6 +346,9 @@ Private Function ProcessCampaign(ByVal sourceSheet As Worksheet, _
     Dim transactionCashiers As Object
     Dim invalidTransactions As Object
     Dim countedTransactions As Object
+    Dim duplicateTransactions As Object
+    Dim sourceSignatures As Object
+    Dim rowSignature As String
     Dim amount As Variant
     Dim groupReason As String
     Dim groupAction As String
@@ -371,6 +374,10 @@ Private Function ProcessCampaign(ByVal sourceSheet As Worksheet, _
     invalidTransactions.CompareMode = vbBinaryCompare
     Set countedTransactions = CreateObject("Scripting.Dictionary")
     countedTransactions.CompareMode = vbBinaryCompare
+    Set duplicateTransactions = CreateObject("Scripting.Dictionary")
+    duplicateTransactions.CompareMode = vbBinaryCompare
+    Set sourceSignatures = CreateObject("Scripting.Dictionary")
+    sourceSignatures.CompareMode = vbBinaryCompare
 
     If sourceRowsScanned > 0 And transactionIdColumn > 0 Then
         For rowIndex = LBound(sourceData, 1) To UBound(sourceData, 1)
@@ -391,6 +398,13 @@ Private Function ProcessCampaign(ByVal sourceSheet As Worksheet, _
                     transactionCashiers.Add transactionId, cashier
                 End If
                 If IsDonationLine(description) Then
+                    rowSignature = BuildSourceRowSignature(sourceData, rowIndex, lastColumn)
+                    If sourceSignatures.Exists(rowSignature) Then
+                        duplicateTransactions(transactionId) = True
+                        invalidTransactions(transactionId) = True
+                    Else
+                        sourceSignatures.Add rowSignature, True
+                    End If
                     amountValid = ValidateDonationAmount(sourceData(rowIndex, amountColumn), _
                                                          groupReason, groupAction)
                     If Not amountValid Then invalidTransactions(transactionId) = True
@@ -452,6 +466,10 @@ Private Function ProcessCampaign(ByVal sourceSheet As Worksheet, _
                 End If
                 If Len(transactionId) > 0 Then
                     If invalidTransactions.Exists(transactionId) Then
+                        If duplicateTransactions.Exists(transactionId) Then
+                            AppendReason reviewReason, "Duplicate source rows share the transaction ID."
+                            AppendReason correctiveAction, "Remove or correct duplicate source rows, then rerun the update."
+                        End If
                         AppendReason reviewReason, "Transaction has invalid donation lines or conflicting cashiers."
                         AppendReason correctiveAction, "Correct all donation lines for this transaction."
                     End If
@@ -1507,6 +1525,26 @@ Private Function OutputFingerprint(ByVal ws As Worksheet, ByVal lastRow As Long)
         Next columnNumber
     Next rowNumber
     OutputFingerprint = Format$(hashValue, "0")
+End Function
+
+Private Function BuildSourceRowSignature(ByVal sourceData As Variant, _
+                                         ByVal rowIndex As Long, _
+                                         ByVal lastColumn As Long) As String
+    Dim columnIndex As Long
+    Dim value As Variant
+    Dim token As String
+    Dim signature As String
+
+    For columnIndex = 1 To lastColumn
+        value = sourceData(rowIndex, columnIndex)
+        If IsNull(value) Or IsEmpty(value) Then
+            token = vbNullString
+        Else
+            token = CStr(value)
+        End If
+        signature = signature & CStr(VarType(value)) & ":" & CStr(Len(token)) & ":" & token
+    Next columnIndex
+    BuildSourceRowSignature = signature
 End Function
 
 Private Function FingerprintStep(ByVal hashValue As Double, ByVal charCode As Long) As Double

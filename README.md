@@ -25,6 +25,8 @@ Repository documentation records earlier campaign workbook versions as synthetic
 
 The required summary must show **cashier ID, donation count, and donation dollar total** for each cashier. Repeated nonblank transaction IDs count as one donation with their dollar values combined; blank IDs count per valid donation line. Conflicting cashiers are an error, and an invalid amount excludes the entire transaction for review.
 
+If a nonblank transaction ID has identical qualifying source rows, its entire donation group is excluded and listed for review. Distinct source lines still combine. Exact duplicates match values and types across every source column, excluding row position, formulas, and formatting. Remove or correct the duplicates in the source and rerun; the macro does not remove them automatically.
+
 The macro matches the normalized `Item Description` `Holiday Food Bank Donation`, optionally followed by a dollar value such as `$2`, `$5`, `$10`, or `$0.25`, ignoring case. Positive amounts in whole cents, including round-ups, are included; `Items Quantity` is not used. Cashier IDs are trimmed and internal whitespace normalized, while case distinctions and leading-zero text IDs remain distinct. Invalid and ambiguous records are listed for review. Source transaction cells are not modified.
 
 The summary sheet uses an ownership marker, version, and output fingerprint. Existing content is only replaceable when the sheet is empty, marked and structurally valid, or matches the narrowly recognized legacy layout after explicit confirmation. Unexpected content, formulas, merges, tables, comments, shapes, or recovery-sheet collisions stop the update. A previous summary is retained as a recovery sheet during publication and restored if a later stage fails.

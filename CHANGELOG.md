@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- With owner approval, identical qualifying source rows sharing a nonblank transaction ID now exclude the entire donation group for review. Distinct donation lines still combine; blank IDs still count per line.
 - Fixed an overflow in the summary ownership fingerprint that could prevent an update from completing. Desktop Excel verification remains outstanding.
 - Added an independent Python reference model and deterministic/generated regression tests for the documented transaction and currency rules.
 - Added repository security/governance guidance, Dependabot, CodeQL, Gitleaks, dependency review, Scorecard, and issue/pull-request templates.

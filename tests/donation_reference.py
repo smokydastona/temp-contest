@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
@@ -113,6 +114,20 @@ def calculate(rows: Iterable[SourceRow]) -> Summary:
     result = Summary()
     transaction_cashiers: dict[str, str] = {}
     invalid_transactions: set[str] = set()
+    signatures = Counter(
+        tuple((type(value), value) for value in (
+            row.cashier, row.description, row.amount, row.transaction_id,
+            row.quantity, *row.additional_values,
+        ))
+        for row in records
+        if normalize_text(row.transaction_id) and _qualifies(normalize_text(row.description))
+    )
+    duplicate_transactions = {
+        normalize_text(signature[3][1])
+        for signature, count in signatures.items()
+        if count > 1
+    }
+    invalid_transactions.update(duplicate_transactions)
 
     for row in records:
         transaction_id = normalize_text(row.transaction_id)
@@ -176,6 +191,8 @@ def calculate(rows: Iterable[SourceRow]) -> Summary:
             if isinstance(row.transaction_id, (bool, ExcelError)):
                 reason_parts.append("Transaction ID uses an unsupported value.")
             if transaction_id and transaction_id in invalid_transactions:
+                if transaction_id in duplicate_transactions:
+                    reason_parts.append("Duplicate source rows share the transaction ID.")
                 reason_parts.append(
                     "Transaction has invalid donation lines or conflicting cashiers."
                 )

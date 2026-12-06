@@ -49,12 +49,43 @@ class DonationReferenceTests(unittest.TestCase):
 
         self.assertEqual(result.amounts, {"CASHIER-1": Decimal("0.25")})
 
-    def test_exact_duplicate_source_rows_still_follow_grouping_contract(self) -> None:
+    def test_exact_duplicate_source_rows_reject_the_entire_transaction(self) -> None:
         row = donation(2, amount=5, transaction_id="DUPLICATE-EXPORT")
-        result = calculate([row, SourceRow(3, row.cashier, row.description, row.amount, row.transaction_id)])
+        rows = [
+            row,
+            SourceRow(3, row.cashier, row.description, row.amount, row.transaction_id),
+            donation(4, amount=2, transaction_id="DUPLICATE-EXPORT"),
+            donation(5, amount=3, transaction_id="VALID"),
+        ]
+        result = calculate(rows)
 
         self.assertEqual(result.counts, {"CASHIER-1": 1})
-        self.assertEqual(result.amounts, {"CASHIER-1": Decimal("10.00")})
+        self.assertEqual(result.amounts, {"CASHIER-1": Decimal("3.00")})
+        self.assertEqual(result.rejected_lines, 3)
+        self.assertEqual([review.row_number for review in result.reviews], [2, 3, 4])
+        self.assertTrue(all("Duplicate source rows" in review.reason for review in result.reviews))
+        reordered = calculate(reversed(rows))
+        self.assertEqual(reordered.counts, result.counts)
+        self.assertEqual(reordered.amounts, result.amounts)
+        self.assertEqual(reordered.rejected_lines, result.rejected_lines)
+        self.assertEqual(
+            calculate([rows[0], rows[2], rows[3]]).amounts,
+            {"CASHIER-1": Decimal("10.00")},
+        )
+
+    def test_duplicate_detection_distinguishes_all_columns_and_value_types(self) -> None:
+        for rows in (
+            [donation(2, amount=5, transaction_id="T"), donation(3, amount="5", transaction_id="T")],
+            [donation(2, amount=5, transaction_id="T", quantity=1),
+             donation(3, amount=5, transaction_id="T", quantity=2)],
+            [SourceRow(2, "C", DONATION_DESCRIPTION, 5, "T", additional_values=("A",)),
+             SourceRow(3, "C", DONATION_DESCRIPTION, 5, "T", additional_values=("B",))],
+            [donation(2, amount=5, transaction_id=None), donation(3, amount=5, transaction_id=None)],
+        ):
+            with self.subTest(rows=rows):
+                result = calculate(rows)
+                self.assertEqual(sum(result.amounts.values()), Decimal("10.00"))
+                self.assertEqual(result.reviews, [])
 
     def test_blank_transaction_ids_count_per_valid_line_and_quantity_is_irrelevant(self) -> None:
         result = calculate(

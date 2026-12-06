@@ -23,7 +23,9 @@ Environment: Linux, Python 3.12; dependencies installed in an isolated virtual e
 
 ## Independent reference-model coverage
 
-The Python model calculates counts and dollar totals from immutable synthetic rows using `Decimal`, normalized description/cashier/transaction keys, and transaction-level invalidation. It has focused cases for repeated and blank transaction IDs, combined dollar values, exact duplicate rows under the current contract, quantity independence, amount suffixes, round-ups, cashier whitespace/case/leading zeros, conflicting cashiers, invalid amount groups, malformed descriptions, empty input, deterministic repeat calculation, and reconciliation over seeded generated rows.
+Follow-up verification, 2026-12-06: after owner-approved exact duplicate-row rejection, the synchronizer succeeded and all **23 Python tests** passed (13 reference-model and 10 workbook-structure tests). Command: `python scripts/sync_embedded_vba.py`, then `python -m unittest discover -s tests -p 'test_*.py' -v`, using the isolated session `excel-fix-venv`. Package integrity and embedded-source equality passed. New desktop cases cover duplicate-group exclusion, repeated update, and correction, but were not executed because desktop Excel is unavailable. No compilation or runtime result is claimed.
+
+The Python model calculates counts and dollar totals from immutable synthetic rows using `Decimal`, normalized description/cashier/transaction keys, and transaction-level invalidation. It has focused cases for repeated and blank transaction IDs, combined dollar values, exact duplicate-group rejection and correction, quantity independence, amount suffixes, round-ups, cashier whitespace/case/leading zeros, conflicting cashiers, invalid amount groups, malformed descriptions, empty input, deterministic repeat calculation, and reconciliation over seeded generated rows.
 
 The reference model is independent from the VBA code structure. It is not an Excel emulator. No desktop output has been compared with it yet.
 

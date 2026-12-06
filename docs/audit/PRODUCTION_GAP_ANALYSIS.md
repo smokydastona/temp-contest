@@ -20,6 +20,7 @@ Decision: **NOT APPROVED FOR PRODUCTION**
 
 ## Completed local remediation
 
+- On 2026-12-06 the owner approved exact duplicate-row rejection, resolving the rule-decision portion of GAP-011. The production macro now excludes the affected donation group for review; distinct lines still combine. The ahead branch remains unmerged.
 - Added an independent, pure-Python model for normalized descriptions, amount validation, cashier identity, transaction grouping, invalid groups, and reconciliation.
 - Added focused deterministic and seeded generated tests. These operate only on synthetic values and do not claim to execute VBA.
 - Added CodeQL, Gitleaks, dependency-review, Scorecard, and Dependabot configuration with immutable action references and bounded token permissions.

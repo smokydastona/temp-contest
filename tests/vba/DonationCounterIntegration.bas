@@ -372,6 +372,14 @@ Private Sub TestTransactionGrouping(ByVal ws As Worksheet, ByVal dashboard As Wo
                    "BAD-GROUP-DESC", "Holiday Food Bank Donation Drive", 1, 1
     ws.Cells(firstRow + 10, idColumn).Value2 = "TEST-BAD-DESC"
     ws.Cells(firstRow + 11, idColumn).Value2 = "TEST-BAD-DESC"
+    AddTransaction ws, firstRow + 12, cashierColumn, descriptionColumn, amountColumn, quantityColumn, _
+                   "BAD-GROUP-DUP", DONATION_DESCRIPTION, 5, 1
+    ws.Cells(firstRow + 12, idColumn).Value2 = "TEST-DUPLICATE"
+    ws.Cells(firstRow + 13, 1).Resize(1, LastUsedColumn(ws)).Value2 = _
+        ws.Cells(firstRow + 12, 1).Resize(1, LastUsedColumn(ws)).Value2
+    AddTransaction ws, firstRow + 14, cashierColumn, descriptionColumn, amountColumn, quantityColumn, _
+                   "BAD-GROUP-DUP", DONATION_DESCRIPTION, 2, 1
+    ws.Cells(firstRow + 14, idColumn).Value2 = "TEST-DUPLICATE"
 
     RunUpdate dashboard, "Updated"
     Set summary = ws.Parent.Worksheets(SUMMARY_SHEET)
@@ -390,6 +398,7 @@ Private Sub TestTransactionGrouping(ByVal ws As Worksheet, ByVal dashboard As Wo
     Next rowNumber
     If Not found Then Err.Raise vbObjectError + 2093, "TestTransactionGrouping", "Grouped cashier missing."
     AssertReviewReason summary, "Transaction has invalid donation lines or conflicting cashiers"
+    AssertReviewReason summary, "Duplicate source rows share the transaction ID"
     RunUpdate dashboard, "Updated"
     Set summary = ws.Parent.Worksheets(SUMMARY_SHEET)
     totalRow = FindLabel(summary, "Grand Total")
@@ -404,7 +413,22 @@ Private Sub TestTransactionGrouping(ByVal ws As Worksheet, ByVal dashboard As Wo
         End If
     Next rowNumber
     If Not found Then Err.Raise vbObjectError + 2093, "TestTransactionGrouping", "Grouped cashier missing on repeat."
-    ws.Rows(firstRow & ":" & firstRow + 11).ClearContents
+    ws.Rows(firstRow + 13).ClearContents
+    RunUpdate dashboard, "Updated"
+    Set summary = ws.Parent.Worksheets(SUMMARY_SHEET)
+    totalRow = FindLabel(summary, "Grand Total")
+    found = False
+    For rowNumber = 2 To totalRow - 1
+        If CStr(summary.Cells(rowNumber, 1).Value2) = "BAD-GROUP-DUP" Then
+            found = True
+            If CLng(summary.Cells(rowNumber, 2).Value2) <> 1 Or _
+               CDec(summary.Cells(rowNumber, 3).Value2) <> CDec(7) Then
+                Err.Raise vbObjectError + 2094, "TestTransactionGrouping", "Corrected duplicate group has wrong totals."
+            End If
+        End If
+    Next rowNumber
+    If Not found Then Err.Raise vbObjectError + 2095, "TestTransactionGrouping", "Corrected duplicate group missing."
+    ws.Rows(firstRow & ":" & firstRow + 14).ClearContents
     RunUpdate dashboard, "Updated"
 End Sub
 

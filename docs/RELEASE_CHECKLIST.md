@@ -15,6 +15,7 @@
 | Shipped fixture contains synthetic test data and a blank summary | PASS after local package test | Synthetic fixture and workbook structure tests; no Excel round-trip evidence |
 | Cashier ID, donation count, and donation dollar total for each cashier | NOT TESTED at runtime | Verify every cashier's fields in desktop Excel |
 | Required transaction grouping and combined dollar values | NOT TESTED at runtime | Run duplicate IDs, blank IDs, conflicting cashiers, and invalid grouped lines in desktop Excel |
+| Exact duplicate source rows reject the entire nonblank-ID group | NOT TESTED at runtime | Verify every affected donation line is reviewed, distinct lines still combine, and correcting the duplicate restores totals |
 | VBA compiles in target Excel version | NOT TESTED | Open workbook and compile/run on licensed desktop Excel |
 | Candidate selection, full-path confirmation, and cancellation | NOT TESTED | Run numbered filename, candidate ambiguity, wrong-header, and user-confirmation integration cases |
 | Summary ownership and collision detection | NOT TESTED | Exercise blank, owned, legacy, and unrelated-content cases |
