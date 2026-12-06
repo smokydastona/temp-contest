@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed an overflow in the summary ownership fingerprint that could prevent an update from completing. Desktop Excel verification remains outstanding.
 - Added an independent Python reference model and deterministic/generated regression tests for the documented transaction and currency rules.
 - Added repository security/governance guidance, Dependabot, CodeQL, Gitleaks, dependency review, Scorecard, and issue/pull-request templates.
 - Updated pinned workflow actions and ensured the Excel integration job records a `not_run` reason and uploads fallback reports when desktop execution does not produce artifacts.

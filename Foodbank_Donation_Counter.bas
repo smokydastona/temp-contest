@@ -1487,7 +1487,7 @@ Private Function OutputFingerprint(ByVal ws As Worksheet, ByVal lastRow As Long)
     For characterIndex = 1 To Len(token)
         charCode = AscW(Mid$(token, characterIndex, 1))
         If charCode < 0 Then charCode = charCode + 65536
-        hashValue = (hashValue * 31# + charCode) Mod 2147483629#
+        hashValue = FingerprintStep(hashValue, charCode)
     Next characterIndex
     For rowNumber = 1 To lastRow
         For columnNumber = 1 To OUTPUT_COLUMN_COUNT
@@ -1502,11 +1502,19 @@ Private Function OutputFingerprint(ByVal ws As Worksheet, ByVal lastRow As Long)
             For characterIndex = 1 To Len(token)
                 charCode = AscW(Mid$(token, characterIndex, 1))
                 If charCode < 0 Then charCode = charCode + 65536
-                hashValue = (hashValue * 31# + charCode) Mod 2147483629#
+                hashValue = FingerprintStep(hashValue, charCode)
             Next characterIndex
         Next columnNumber
     Next rowNumber
     OutputFingerprint = Format$(hashValue, "0")
+End Function
+
+Private Function FingerprintStep(ByVal hashValue As Double, ByVal charCode As Long) As Double
+    Const HASH_MODULUS As Double = 2147483629#
+    Dim value As Double
+
+    value = hashValue * 31# + charCode
+    FingerprintStep = value - Fix(value / HASH_MODULUS) * HASH_MODULUS
 End Function
 
 Private Sub QuickSortStrings(ByRef values As Variant, ByVal first As Long, ByVal last As Long)

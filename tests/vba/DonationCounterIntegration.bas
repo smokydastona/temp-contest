@@ -256,6 +256,7 @@ Public Sub RunDonationCounterIntegrationTests()
     RunUpdate dashboard, "Updated"
     AssertSummary sourceBook, counts, expectedReviews, expectedLines, _
                   expectedMissingCashier
+    AssertSnapshot sourceBook.Worksheets(SUMMARY_SHEET), summarySnapshot
 
     TestUnsafeSummaryCollisions sourceBook, dashboard, summarySnapshot
     TestFailureRecovery sourceBook, dashboard, summarySnapshot
