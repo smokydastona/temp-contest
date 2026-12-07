@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import re
 import tempfile
 from pathlib import Path
 
@@ -32,6 +33,18 @@ def instrument(source: str, hooks: str) -> str:
         "    ElseIf IsTestConfirmationRequested() Then\n"
         "        confirmed = vbYes\n"
         "    Else\n" + confirmation + "\n    End If",
+    )
+    message_pattern = re.compile(r"(?m)^([ \t]*)MsgBox(?:[^\n]*_[ \t]*\n)*[^\n]*")
+    messages = list(message_pattern.finditer(source))
+    if len(messages) != 6:
+        raise ValueError(f"Expected six standalone message boxes, found {len(messages)}.")
+    source = message_pattern.sub(
+        lambda match: (
+            f"{match.group(1)}If Not IsTestConfirmationRequested() And "
+            "Not IsTestCancellationRequested() Then\n"
+            f"{match.group(0)}\n{match.group(1)}End If"
+        ),
+        source,
     )
     for anchor, stage in (
         ('    working.Name = WORKING_SHEET\n', "AfterWorkingSheet"),

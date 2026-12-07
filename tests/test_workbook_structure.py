@@ -98,6 +98,20 @@ def worksheet_values(path: Path, sheet_name: str) -> list[str]:
 
 
 class WorkbookStructureTests(unittest.TestCase):
+    def test_test_workbook_suppresses_automated_status_dialogs(self):
+        source = SOURCE.read_text(encoding="cp1252")
+        hooks = build_test_workbook.HOOKS.read_text(encoding="cp1252")
+        instrumented = build_test_workbook.instrument(source, hooks)
+        self.assertEqual(
+            instrumented.count(
+                "If Not IsTestConfirmationRequested() And Not IsTestCancellationRequested() Then"
+            ),
+            6,
+        )
+        self.assertNotRegex(instrumented, r"_\s*\n\s*End If")
+        with self.assertRaisesRegex(ValueError, "six standalone message boxes"):
+            build_test_workbook.instrument(source.replace('    MsgBox "Error "', '    Debug.Print "Error "'), hooks)
+
     def test_test_instrumentation_is_absent_from_production_and_confined_to_copy(self):
         source = SOURCE.read_text(encoding="cp1252")
         for marker in ("MaybeFailAtTestPoint", "IsTestConfirmationRequested",

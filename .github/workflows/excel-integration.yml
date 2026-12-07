@@ -129,15 +129,32 @@ jobs:
             --cleanup 2>&1 | Tee-Object -FilePath $log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Compare desktop VBA results with the Python oracle
+        id: oracle-tests
+        shell: pwsh
+        run: |
+          python tests/excel_oracle.py `
+            --directory (Join-Path $env:FOODBANK_TEST_DIRECTORY "oracle-cases") `
+            --instrumented-workbook (Join-Path $env:FOODBANK_TEST_DIRECTORY "Foodbank_Donation_Counter-test.xlsm") `
+            --devkit-runner ".excel-vba-devkit/tools/vba/run_vba.py" `
+            --report (Join-Path $env:FOODBANK_TEST_DIRECTORY "oracle-report.json") `
+            --log (Join-Path $env:FOODBANK_TEST_DIRECTORY "oracle.log")
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Finalize run metadata
         if: always()
         shell: pwsh
         env:
           TEST_OUTCOME: ${{ steps.desktop-tests.outcome }}
+          ORACLE_OUTCOME: ${{ steps.oracle-tests.outcome }}
         run: |
-          $metadataPath = Join-Path $env:FOODBANK_TEST_DIRECTORY "excel-run-metadata.json"
-          $reportPath = Join-Path $env:FOODBANK_TEST_DIRECTORY "excel-integration-report.json"
-          $logPath = Join-Path $env:FOODBANK_TEST_DIRECTORY "excel-integration.log"
+          $testDirectory = Join-Path $env:RUNNER_TEMP "foodbank-excel-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          New-Item -ItemType Directory -Path $testDirectory -Force | Out-Null
+          $metadataPath = Join-Path $testDirectory "excel-run-metadata.json"
+          $reportPath = Join-Path $testDirectory "excel-integration-report.json"
+          $logPath = Join-Path $testDirectory "excel-integration.log"
+          $oracleReportPath = Join-Path $testDirectory "oracle-report.json"
+          $oracleLogPath = Join-Path $testDirectory "oracle.log"
           if (-not (Test-Path -LiteralPath $reportPath)) {
             $reason = if (Test-Path -LiteralPath $metadataPath) {
               $metadata = Get-Content -LiteralPath $metadataPath -Raw | ConvertFrom-Json
@@ -154,10 +171,20 @@ jobs:
             "Desktop Excel integration did not produce a test log. See excel-run-metadata.json and excel-integration-report.json." |
               Set-Content -LiteralPath $logPath -Encoding utf8
           }
+          if (-not (Test-Path -LiteralPath $oracleReportPath)) {
+            @{
+              test_outcome = "not_run"
+              skipped_tests = @(@{ name = "desktop_oracle_comparison"; reason = "Oracle comparison did not produce a report; inspect prior steps and logs." })
+            } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $oracleReportPath -Encoding utf8
+          }
+          if (-not (Test-Path -LiteralPath $oracleLogPath)) {
+            "Oracle comparison did not produce a log; inspect prior steps." | Set-Content -LiteralPath $oracleLogPath -Encoding utf8
+          }
           if (Test-Path -LiteralPath $metadataPath) {
             $metadata = Get-Content -LiteralPath $metadataPath -Raw | ConvertFrom-Json
             $metadata.finished_utc = [DateTime]::UtcNow.ToString("o")
             $metadata.test_outcome = $env:TEST_OUTCOME
+            $metadata | Add-Member -NotePropertyName oracle_outcome -NotePropertyValue $env:ORACLE_OUTCOME -Force
             if (-not $metadata.test_outcome) { $metadata.test_outcome = "not_run" }
             $metadata | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $metadataPath -Encoding utf8
           } else {
@@ -170,6 +197,7 @@ jobs:
               started_utc = $null
               finished_utc = [DateTime]::UtcNow.ToString("o")
               test_outcome = "not_run"
+              oracle_outcome = "not_run"
               preflight_error = "Excel preflight did not create run metadata."
             } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $metadataPath -Encoding utf8
           }
@@ -185,6 +213,8 @@ jobs:
             ${{ runner.temp }}/foodbank-excel-${{ github.run_id }}-${{ github.run_attempt }}/excel-integration-report.json
             ${{ runner.temp }}/foodbank-excel-${{ github.run_id }}-${{ github.run_attempt }}/excel-integration.log
             ${{ runner.temp }}/foodbank-excel-${{ github.run_id }}-${{ github.run_attempt }}/excel-run-metadata.json
+            ${{ runner.temp }}/foodbank-excel-${{ github.run_id }}-${{ github.run_attempt }}/oracle-report.json
+            ${{ runner.temp }}/foodbank-excel-${{ github.run_id }}-${{ github.run_attempt }}/oracle.log
 
       - name: Remove disposable workbook copies
         if: always()
