@@ -53,7 +53,7 @@ The desktop workflow also runs `tests/excel_oracle.py`, which creates five synth
 
 The workflow retains the Devkit JSON report, human-readable log, oracle report/log, and run metadata as an artifact even on failure; if either desktop test does not produce a report, it records a machine-readable `not_run` outcome and reason. Review all artifacts. Do not run this workflow on untrusted pull requests or while a user has unsaved Excel work open. Configure **Trust access to the VBA project object model** only in the dedicated test environment if the harness requires it; do not disable macro security globally or modify Trust Center settings automatically.
 
-CodeQL, Gitleaks, dependency review, and OpenSSF Scorecard workflows are configured separately. They do not replace workbook-specific testing or owner verification of branch protection and runner restrictions. As of the audit, run `47478564380` was awaiting maintainer approval with zero jobs and no logs; approve it from GitHub Actions before treating any workflow as executed.
+CodeQL, Gitleaks, dependency review, and OpenSSF Scorecard workflows are configured separately. They do not replace workbook-specific testing or owner verification of runner restrictions. On `f82b4ac041bc0270414867e19a1b778fb4397fce`, CodeQL, Gitleaks, Scorecard, and workbook consistency completed successfully. The dependency-graph API became accessible after enablement; a successful dependency-review workflow run is still needed. Review the runs for the actual release commit and approve any that await approval.
 
 ### Manual button acceptance
 
