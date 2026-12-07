@@ -58,6 +58,8 @@ CodeQL, Gitleaks, dependency review, and OpenSSF Scorecard workflows are configu
 
 The public-repository fork workflow policy is set to require approval only for first-time contributors who are new to GitHub. This is a gate for fork pull requests; it does not apply to pull requests from branches in this repository or restart runs that were already awaiting approval.
 
+The `Retry trusted checks` workflow is intended to retry a first `action_required` PR run for the four allowlisted hosted checks, using a token with Actions write access. It only permits current, owner-authored same-repository PRs targeting `main`; it excludes changes to workflow or local-action files and refuses changed allowlisted workflow fingerprints. It never retries the desktop Excel workflow. It runs trusted default-branch code, not code checked out from the PR, and does not use `PR_AUTOMATION_TOKEN`. This automation requires the workflow to be on `main`; its GitHub event delivery and automatic retry behavior must be verified on a real eligible PR. It is not evidence that checks or desktop tests passed.
+
 ### Manual button acceptance
 
 On the supported Windows/Excel version and an isolated runner, use disposable synthetic workbook copies. Record the commit SHA, Windows version, Excel version and build, macro-security settings, operator, date, and results. Open both workbooks in the same Excel session, verify the dashboard button is visible and usable at the normal window size, and physically click it. Verify the expected security prompt or policy, full-path confirmation, update, output, and cancellation behavior. Review the result without saving the source, then record pass/fail and attach the evidence to the release record. This test remains outstanding.

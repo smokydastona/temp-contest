@@ -1,0 +1,27 @@
+name: Retry trusted checks
+
+on:
+  workflow_run:
+    workflows: [Workbook source consistency, CodeQL, Gitleaks, Dependency Review]
+    types: [completed]
+
+permissions:
+  actions: write
+  contents: read
+  pull-requests: read
+
+jobs:
+  retry:
+    if: github.event.workflow_run.conclusion == 'action_required' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out trusted default-branch code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Retry eligible checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python tools/retry_trusted_checks.py
