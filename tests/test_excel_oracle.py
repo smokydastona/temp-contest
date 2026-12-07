@@ -7,10 +7,49 @@ from unittest.mock import patch
 from openpyxl import load_workbook
 
 import excel_oracle
-from excel_oracle import create_fixture, expected_output, extract_output, fixtures
+from donation_reference import DONATION_DESCRIPTION
+from excel_oracle import (
+    create_fixture,
+    expected_output,
+    extract_output,
+    fixtures,
+    generated_fixture,
+)
 
 
 class ExcelOracleTests(unittest.TestCase):
+    def test_generated_differential_fixture_is_deterministic_and_varied(self):
+        first = generated_fixture()
+        second = generated_fixture()
+
+        self.assertEqual(first, second)
+        self.assertEqual(len(first), 255)
+        self.assertEqual(
+            {
+                row[3]
+                for row in first
+                if isinstance(row[3], str) and row[3].startswith("GENERATED-")
+            },
+            {
+                f"GENERATED-{index:03d}"
+                for index in range(150)
+                if index % 10 not in (5, 6, 7)
+            },
+        )
+        expected = expected_output(first)
+        self.assertEqual(
+            expected["lines"],
+            sum(
+                1
+                for row in first
+                if row[1] == DONATION_DESCRIPTION
+                or (
+                    isinstance(row[1], str)
+                    and row[1].startswith(DONATION_DESCRIPTION + " $")
+                )
+            ),
+        )
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)

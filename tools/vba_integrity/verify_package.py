@@ -21,8 +21,20 @@ def manifest(workbook: Path) -> dict[str, dict]:
             raise ValueError("Workbook ZIP integrity check failed.")
         result = {}
         for name in names:
-            payload = archive.read(name)
-            result[name] = {"sha256": hashlib.sha256(payload).hexdigest(), "size": len(payload)}
+            info = archive.getinfo(name)
+            payload = archive.read(info)
+            result[name] = {
+                "sha256": hashlib.sha256(payload).hexdigest(),
+                "size": info.file_size,
+                "compressed_size": info.compress_size,
+                "compression_method": info.compress_type,
+                "crc32": info.CRC,
+                "date_time": list(info.date_time),
+                "create_system": info.create_system,
+                "external_attributes": info.external_attr,
+                "internal_attributes": info.internal_attr,
+                "flags": info.flag_bits,
+            }
         return result
 
 

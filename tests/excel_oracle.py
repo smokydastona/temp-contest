@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import random
 import shutil
 import subprocess
 import sys
@@ -78,7 +79,83 @@ def fixtures() -> dict[str, list[tuple]]:
             ("B", d, ExcelError("#DIV/0!"), "T2", 1, None),
             (ExcelError("#VALUE!"), d, 1, "", 1, None),
         ],
+        "generated_150_groups": generated_fixture(),
     }
+
+
+def generated_fixture() -> list[tuple]:
+    """Return a seeded, varied differential fixture with 150 transaction cases."""
+    rng = random.Random(20261207)
+    rows: list[tuple] = []
+    for index in range(150):
+        description = DONATION_DESCRIPTION
+        transaction_id = f"GENERATED-{index:03d}"
+        cashier = f"C-{rng.randrange(1, 13):02d}"
+        first_amount = Decimal(rng.randrange(1, 10001)) / 100
+        second_amount = Decimal(rng.randrange(1, 10001)) / 100
+        variant = index % 10
+        if variant == 0:
+            rows.append((cashier, description, first_amount, transaction_id, 1, None))
+        elif variant == 1:
+            rows.extend(
+                (
+                    (cashier, description, first_amount, transaction_id, 1, None),
+                    (cashier, f"{description} $5", second_amount, transaction_id, 2, "line-2"),
+                )
+            )
+        elif variant == 2:
+            duplicate = (cashier, description, first_amount, transaction_id, 1, "same")
+            rows.extend(
+                (
+                    duplicate,
+                    duplicate,
+                    (cashier, description, second_amount, transaction_id, 2, "distinct"),
+                )
+            )
+        elif variant == 3:
+            rows.extend(
+                (
+                    (cashier, description, first_amount, transaction_id, 1, None),
+                    (
+                        f"C-{rng.randrange(13, 25):02d}",
+                        description,
+                        second_amount,
+                        transaction_id,
+                        1,
+                        None,
+                    ),
+                )
+            )
+        elif variant == 4:
+            rows.extend(
+                (
+                    (cashier, description, first_amount, transaction_id, 1, None),
+                    (cashier, description, "1.005", transaction_id, 1, None),
+                )
+            )
+        elif variant == 5:
+            rows.extend(
+                (
+                    (cashier, description, first_amount, "", 1, None),
+                    (cashier, description, second_amount, None, 2, None),
+                )
+            )
+        elif variant == 6:
+            rows.append((None, description, first_amount, "", 1, None))
+        elif variant == 7:
+            rows.append((cashier, f"{description} Drive", first_amount, "", 1, None))
+        elif variant == 8:
+            rows.append(
+                (cashier, description, ExcelError("#DIV/0!"), transaction_id, 1, None)
+            )
+        else:
+            rows.extend(
+                (
+                    (cashier, description, first_amount, transaction_id, 1, ExcelError("#N/A")),
+                    (cashier, description, second_amount, transaction_id, 2, "distinct"),
+                )
+            )
+    return rows
 
 
 def create_fixture(path: Path, rows: list[tuple]) -> None:

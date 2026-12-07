@@ -1,16 +1,31 @@
 {
-  "commit_sha": "5d3058710e98a8ae45829c08a76a1a87dcdb381f",
-  "started_utc": "2026-12-07T03:17:30.945050+00:00",
+  "commit_sha": "cca358f7b96961d35387f300712fa474fc0a2cec",
+  "working_tree_dirty": true,
+  "started_utc": "2026-12-07T06:14:11.359079+00:00",
   "platform": "Linux-6.12.115-adc.6-x86_64-with-glibc2.39",
   "python": "3.12.3",
   "status": "NOT_VERIFIED",
   "checks": {
+    "artifact_provenance": {
+      "status": "PASS",
+      "hashes": {
+        "Foodbank_Donation_Counter.xlsm": "b8558de543e4549a68fac99d125354957e36723bf3d511ddb5871955af18e413",
+        "Foodbank_Donation_Counter.bas": "23a4ee875fde4bfce1e87efdbd89ce25dfe7afe211d6aa7b5f5a0e5b3eaa2dca",
+        "En - Holiday Foodbank Campaign.xlsx": "125fcef8b1d92537f16223d815f9fc259b916940e61c430756e6ab358309b409",
+        "authoritative_vba_normalized_sha256": "23a4ee875fde4bfce1e87efdbd89ce25dfe7afe211d6aa7b5f5a0e5b3eaa2dca",
+        "embedded_vba_source_normalized_sha256": "23a4ee875fde4bfce1e87efdbd89ce25dfe7afe211d6aa7b5f5a0e5b3eaa2dca",
+        "vba_project_sha256": "457bd3da1f15f0f38814a3217ef61baad4fcfcba754a1ec4c21a9c3aa1a61d19"
+      },
+      "pcode_verified": false,
+      "detail": "Tracked workbook/source and normalized embedded source hashes recorded."
+    },
     "python_tests": {
       "status": "PASS",
-      "run": 36,
+      "run": 62,
       "failures": 0,
       "errors": 0,
-      "log": "/tmp/temp-contest-unittest.log"
+      "skipped": 0,
+      "log": "/tmp/temp-contest-unittest-n21reaql.log"
     },
     "workbook_package": {
       "status": "PASS",
@@ -22,42 +37,61 @@
     },
     "security_markers": {
       "status": "PASS",
-      "detail": "No obvious private-key or AWS access-key markers found.",
+      "detail": "No configured private-key or AWS access-key markers found.",
+      "scope": "Heuristic marker scan of readable, non-workbook files; not a complete secret scan.",
       "files": []
+    },
+    "workbook_security": {
+      "status": "PASS",
+      "scope": "Selected OOXML static indicators only; not a malware or complete security audit.",
+      "workbooks": [
+        {
+          "status": "PASS",
+          "workbook": "/workspaces/temp-contest/smokydastona/temp-contest/Foodbank_Donation_Counter.xlsm",
+          "findings": [],
+          "scope": "Selected static indicators only; not a malware or complete security audit."
+        },
+        {
+          "status": "PASS",
+          "workbook": "/workspaces/temp-contest/smokydastona/temp-contest/En - Holiday Foodbank Campaign.xlsx",
+          "findings": [],
+          "scope": "Selected static indicators only; not a malware or complete security audit."
+        }
+      ]
     },
     "python_performance": {
       "status": "PASS",
       "measurements": {
         "162": {
-          "median_seconds": 0.0020763940000279035,
-          "worst_seconds": 0.0024301509999986592
+          "median_seconds": 0.002184977000069921,
+          "worst_seconds": 0.002421719000039957
         },
         "5000": {
-          "median_seconds": 0.06520977900004254,
-          "worst_seconds": 0.0664852190000147
+          "median_seconds": 0.06675398199990923,
+          "worst_seconds": 0.06906508600013694
         },
         "10000": {
-          "median_seconds": 0.12930456599997342,
-          "worst_seconds": 0.13222153300000627
+          "median_seconds": 0.12527822399988509,
+          "worst_seconds": 0.13912487099992177
         },
         "25000": {
-          "median_seconds": 0.32153896500005885,
-          "worst_seconds": 0.33947881399990365
+          "median_seconds": 0.3169413599998734,
+          "worst_seconds": 0.33787525899992943
         },
         "50000": {
-          "median_seconds": 0.661769217999904,
-          "worst_seconds": 0.6736110919999874
+          "median_seconds": 0.6397756179999305,
+          "worst_seconds": 0.6710061589999441
         },
         "100000": {
-          "median_seconds": 1.330496413999981,
-          "worst_seconds": 1.3511447540000745
+          "median_seconds": 1.2906306309998854,
+          "worst_seconds": 1.35016723800004
         }
       }
     },
     "desktop_excel": {
       "status": "NOT_VERIFIED",
-      "detail": "Licensed Windows desktop Excel is unavailable in this Linux environment."
+      "detail": "The desktop harness requires licensed Windows desktop Excel."
     }
   },
-  "finished_utc": "2026-12-07T03:17:44.157914+00:00"
+  "finished_utc": "2026-12-07T06:14:23.353447+00:00"
 }

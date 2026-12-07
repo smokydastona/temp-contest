@@ -2,11 +2,17 @@
 
 Audit date: 2026-12-05
 
+## Implementation verification — 2026-12-07
+
+On the implementation worktree based on `cca358f7b96961d35387f300712fa474fc0a2cec`, all **61 Python tests passed** in an isolated Python 3.12 environment using the declared dependencies. This includes 64 seeded property-style input sets, a deterministic 150-transaction-group differential fixture, synchronizer chunk-boundary round trips using oletools decompression, simulated atomic-replace failure, package metadata preservation, and OOXML static-indicator scanner tests.
+
+The OOXML scanner passed on the checked-in control and campaign workbooks with no selected indicators. Its scope is limited and is not malware detection or a complete security audit. The 150-group workbook is prepared in the desktop oracle but has **not** been run in Excel. The existing Excel workflow remains `action_required` on the audited baseline commit, and the runner/ruleset configuration is not production-ready: the `Main` ruleset reports enforcement disabled. No P-code compilation, production workbook runtime, physical button acceptance, or release approval is claimed.
+
 ## Follow-up evidence, 2026-12-07
 
 On `f82b4ac041bc0270414867e19a1b778fb4397fce`, 37 local Python tests passed with the updated dependency pins. GitHub Actions runs `47742748346` (workbook consistency), `47742748341` (CodeQL), `47742748425` (Gitleaks), and `47742748408` (Scorecard) completed successfully.
 
-The GitHub API reports an active `Main` ruleset targeting the default branch, requiring a pull request and the four configured checks, prohibiting deletion and non-fast-forward pushes, with no bypass actors. A pull request remains blocked while its required runs await approval. After the owner enabled the dependency graph, dependency-review run `47742694625`, attempt 2, succeeded for the psutil update and reported no introduced high-or-higher vulnerabilities. Runner settings remain inaccessible to this session, and no desktop Excel result is claimed.
+Historical settings/run observations in this section were refreshed on 2026-12-07: the `Main` ruleset now reports `enforcement: disabled`, and the default branch is unprotected. On baseline commit `cca358f7b96961d35387f300712fa474fc0a2cec`, Gitleaks succeeded but CodeQL, Scorecard, and workbook-consistency push runs were `action_required`. Those results are not passes. Runner-group settings remain owner-verification items, and no desktop Excel result is claimed.
 
 ## Local results
 

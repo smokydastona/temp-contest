@@ -25,6 +25,74 @@ def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def artifact_provenance() -> dict:
+    artifacts = {
+        "Foodbank_Donation_Counter.xlsm": ROOT / "Foodbank_Donation_Counter.xlsm",
+        "Foodbank_Donation_Counter.bas": ROOT / "Foodbank_Donation_Counter.bas",
+        "En - Holiday Foodbank Campaign.xlsx": ROOT / "En - Holiday Foodbank Campaign.xlsx",
+    }
+    try:
+        hashes = {name: sha256(path) for name, path in artifacts.items()}
+        source_path = artifacts["Foodbank_Donation_Counter.bas"]
+        workbook_path = artifacts["Foodbank_Donation_Counter.xlsm"]
+        source = source_path.read_text(encoding="cp1252")
+
+        def normalize(text: str) -> str:
+            return text.replace("\r\n", "\n").replace("\r", "\n")
+
+        from oletools.olevba import VBA_Parser
+
+        parser = VBA_Parser(str(workbook_path), disable_pcode=True)
+        try:
+            modules = [
+                normalize(code)
+                for _, _, _, code in parser.extract_macros()
+                if "UpdateCashierDonationCounts" in code
+            ]
+        finally:
+            parser.close()
+        if len(modules) != 1:
+            raise ValueError("Expected exactly one embedded donation-counter module.")
+
+        with zipfile.ZipFile(workbook_path, "r") as archive:
+            project_hash = hashlib.sha256(archive.read("xl/vbaProject.bin")).hexdigest()
+        normalized_source = normalize(source).encode("cp1252")
+        normalized_embedded = modules[0].encode("cp1252")
+        matches = normalized_source == normalized_embedded
+        hashes.update({
+            "authoritative_vba_normalized_sha256": hashlib.sha256(
+                normalized_source
+            ).hexdigest(),
+            "embedded_vba_source_normalized_sha256": hashlib.sha256(
+                normalized_embedded
+            ).hexdigest(),
+            "vba_project_sha256": project_hash,
+        })
+        return {
+            "status": "PASS" if matches else "FAIL",
+            "hashes": hashes,
+            "pcode_verified": False,
+            "detail": (
+                "Tracked workbook/source and normalized embedded source hashes recorded."
+                if matches else "Embedded VBA source differs from the authoritative source."
+            ),
+        }
+    except (
+        OSError,
+        UnicodeError,
+        zipfile.BadZipFile,
+        ValueError,
+        ImportError,
+        RuntimeError,
+    ) as exc:
+        return {
+            "status": "FAIL",
+            "hashes": {},
+            "pcode_verified": False,
+            "detail": f"Artifact provenance could not be established: {exc}",
+        }
+
+
 def run_tests(log_dir: Path | None = None) -> dict:
     result = subprocess.run(
         [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py", "-v"],
@@ -106,9 +174,26 @@ def verify_security() -> dict:
             suspicious.append(str(path.relative_to(ROOT)))
     return {
         "status": "PASS" if not suspicious else "FAIL",
-        "detail": "No obvious private-key or AWS access-key markers found." if not suspicious
-        else "Suspicious secret markers found.",
+        "detail": "No configured private-key or AWS access-key markers found." if not suspicious
+        else "Configured secret markers found.",
+        "scope": "Heuristic marker scan of readable, non-workbook files; not a complete secret scan.",
         "files": suspicious,
+    }
+
+
+def verify_workbook_security() -> dict:
+    from tools.vba_integrity.verify_workbook_security import scan_workbook
+
+    workbooks = (
+        ROOT / "Foodbank_Donation_Counter.xlsm",
+        ROOT / "En - Holiday Foodbank Campaign.xlsx",
+    )
+    reports = [scan_workbook(path) for path in workbooks]
+    failed = any(report["status"] != "PASS" for report in reports)
+    return {
+        "status": "FAIL" if failed else "PASS",
+        "scope": "Selected OOXML static indicators only; not a malware or complete security audit.",
+        "workbooks": reports,
     }
 
 
@@ -189,6 +274,7 @@ def main() -> int:
         "status": "PASS",
         "checks": {},
     }
+    report["checks"]["artifact_provenance"] = artifact_provenance()
     if args.all or args.static or args.unit or args.python_oracle or args.oracle:
         report["checks"]["python_tests"] = run_tests()
     if args.all or args.workbook:
@@ -197,6 +283,7 @@ def main() -> int:
         report["checks"]["vba_source"] = verify_source()
     if args.all or args.security:
         report["checks"]["security_markers"] = verify_security()
+        report["checks"]["workbook_security"] = verify_workbook_security()
     if args.all or args.performance:
         report["checks"]["python_performance"] = benchmark_reference()
     if args.all or args.desktop or args.release:
@@ -230,6 +317,8 @@ def main() -> int:
             f"- **{name}: {check['status']}**"
             + (f" — {detail}" if detail else "")
         )
+        for artifact, digest in check.get("hashes", {}).items():
+            lines.append(f"  - `{artifact}` SHA-256: `{digest}`")
 
     if args.json:
         args.json.parent.mkdir(parents=True, exist_ok=True)

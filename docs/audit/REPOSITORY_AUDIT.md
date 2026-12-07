@@ -2,6 +2,20 @@
 
 Audit date: 2026-12-05
 
+## Fresh audit follow-up — 2026-12-07
+
+This follow-up supersedes earlier branch, pull-request, test-count, and release-inventory observations below where they disagree. The audited baseline is commit `cca358f7b96961d35387f300712fa474fc0a2cec`; the worktree was clean before implementation changes.
+
+- Remote branch inventory: only `main`. No open pull requests; PRs #1-#4, #6, and #7 are merged; disposable PR #5 is closed without merge. No Git tags or GitHub releases were found.
+- The checkout is shallow, so the complete repository history and all historical workbook blobs could not be independently audited from this clone. Do not treat this as a completed historical privacy/provenance review.
+- On the baseline commit, 50 Python tests passed under an isolated Python 3.12 environment installed from `tests/requirements-excel.txt`. Running from the system Python without those dependencies failed; that is an environment mismatch, not a passing check.
+- Baseline SHA-256: control workbook `b8558de543e4549a68fac99d125354957e36723bf3d511ddb5871955af18e413`; authoritative VBA `23a4ee875fde4bfce1e87efdbd89ce25dfe7afe211d6aa7b5f5a0e5b3eaa2dca`; campaign fixture `125fcef8b1d92537f16223d815f9fc259b916940e61c430756e6ab358309b409`; embedded VBA project `457bd3da1f15f0f38814a3217ef61baad4fcfcba754a1ec4c21a9c3aa1a61d19`.
+- The baseline workbooks contain 13 and 10 ZIP members respectively. Targeted package inspection found no external relationships or obvious embedded/ActiveX/macro-sheet parts. This does not establish workbook provenance, absence of malicious content, P-code validity, or Excel behavior.
+- GitHub reported one `Main` ruleset with enforcement disabled and `main` as unprotected. On the baseline commit, Gitleaks passed; CodeQL, Scorecard, and workbook-consistency push runs were `action_required`. Those results are not clean CI evidence.
+- Production VBA compilation/runtime, physical dashboard-button acceptance, desktop differential execution, trusted runner-group isolation, full-history privacy review, and release packaging remain unverified or blocked.
+
+The new OOXML scanner and expanded tests described in the implementation follow-up were added after this baseline and are not baseline results.
+
 Audited branch: `main` at `85aeb30c1de83aee1ad0fdadf9623a6fe0431119`
 
 ## Scope and method

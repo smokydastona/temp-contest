@@ -42,3 +42,29 @@ Until these are complete, the production release decision remains blocked.
 - The disposable desktop oracle now compares complete review records and exact reasons, and includes a no-valid-cashier case. Six cases are defined; neither the requested 150 deterministic scenarios nor generated desktop differential tests have been completed.
 - The desktop CLI and workflow now reject skipped or empty Python preflight suites. These changes do not establish desktop execution, production compilation, physical-button acceptance, rollback coverage, or runner isolation.
 - Independent fingerprint recomputation, comprehensive failure injection and mutation testing, synchronization edge cases and manifests, real Excel benchmarks, release packaging, historical-data provenance, and owner-controlled GitHub protections remain outstanding. Existing checks and scanner configuration are not evidence that these gates passed.
+
+## Implementation follow-up — 2026-12-07
+
+Audit snapshot: baseline commit `cca358f7b96961d35387f300712fa474fc0a2cec`. The checkout is shallow; full-history review is not complete. Only `main` exists remotely; no PR is open; six PRs are merged, the disposable retry probe PR is closed unmerged, and no tags/releases are present.
+
+### Completed repository-verifiable work
+
+- Added seeded property-style Python cases covering 64 generated inputs for row-order invariance, blank-row invariance, input immutability, and count/line reconciliation.
+- Added one deterministic desktop differential fixture containing 150 varied transaction groups. It is wired into the existing Excel oracle suite but has **not** been executed in desktop Excel; it is not 150 separate Excel executions.
+- Expanded synchronizer regression checks with independent `oletools` decompression round trips at VBA chunk boundaries and simulated atomic-replace failure. The original workbook bytes remain intact when replacement fails.
+- Expanded ZIP manifests to record member hashes, sizes, compression method, CRC, timestamps, and selected metadata.
+- Added a limited OOXML risk-indicator scan for external relationships, hidden sheets, DDE/external formula indicators, macro sheets, embedded/ActiveX/custom XML parts, connections, unsafe paths, VBA-project presence, and email/key-like package content. Matches are redacted. This is not malware detection, reliable name detection, or a complete security/privacy audit.
+- Extended verifier reports with control workbook, fixture, authoritative/normalized embedded VBA source, and VBA-project hashes; reports explicitly state P-code is not verified.
+- The expanded Python suite passes locally with declared dependencies. The release checker remains `NOT_VERIFIED` until the checks are rerun on a clean committed tree and the desktop gates are completed.
+
+### Remaining blockers and uncompleted scope
+
+- **P0:** Licensed desktop Excel production-artifact compilation/runtime and physical-button acceptance are still outstanding. Linux cannot execute the Windows COM harness.
+- **P1:** The desktop oracle, including the 150-group generated case, has not run. Failure injection does not yet cover every real Excel publication boundary or rollback failure; workbook fingerprints are not independently recomputed.
+- **P1:** Full adversarial compound-file coverage (FAT/DIFAT limits, corrupt/cyclic chains, multiple module matches, unsupported versions) is incomplete. Only focused compression, replacement failure, package metadata, and existing resize checks have been added.
+- **P1:** Runner-group isolation and privileged account settings require authorized owner verification. The GitHub `Main` ruleset was observed with enforcement disabled; enable/verify protections and required checks in the owner context.
+- **P1:** A complete historical-data privacy/provenance audit cannot be made from this shallow clone. Obtain a full-history review and owner confirmation without rewriting history or exposing data.
+- **P2:** Release provenance is improved in local verifier output, but no versioned package, release manifest, or release exists. The verifier still needs a committed clean-run report tied to the exact final artifact.
+- **P2:** The current secret-marker scanner remains heuristic; Gitleaks is configured, but its latest baseline run was not sufficient to establish all security gates. The workbook scan does not inspect compiled VBA behavior or replace specialist review.
+
+Current GitHub evidence for the baseline commit: Gitleaks passed; CodeQL, Scorecard, and workbook-consistency runs required maintainer action. These runs must not be recorded as passed. Production approval remains **BLOCKED**.

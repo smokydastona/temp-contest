@@ -8,10 +8,22 @@ import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
-from tools.verify_repository import run_tests, verify_workbook
+from tools.verify_repository import artifact_provenance, run_tests, verify_workbook
 
 
 class VerifierTests(unittest.TestCase):
+    def test_artifact_provenance_records_source_and_embedded_hashes(self) -> None:
+        result = artifact_provenance()
+
+        self.assertEqual(result["status"], "PASS", result["detail"])
+        self.assertFalse(result["pcode_verified"])
+        self.assertEqual(
+            result["hashes"]["authoritative_vba_normalized_sha256"],
+            result["hashes"]["embedded_vba_source_normalized_sha256"],
+        )
+        self.assertRegex(result["hashes"]["Foodbank_Donation_Counter.xlsm"], r"^[0-9a-f]{64}$")
+        self.assertRegex(result["hashes"]["vba_project_sha256"], r"^[0-9a-f]{64}$")
+
     def test_test_results_do_not_report_skips_or_empty_runs_as_passes(self) -> None:
         cases = (
             ("Ran 2 tests in 0.001s\n\nOK\n", 0, "PASS", 2, 0),
