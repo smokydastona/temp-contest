@@ -55,6 +55,8 @@ The workflow retains the Devkit JSON report, human-readable log, oracle report/l
 
 CodeQL, Gitleaks, dependency review, and OpenSSF Scorecard workflows are configured separately. They do not replace workbook-specific testing or owner verification of runner restrictions. On `f82b4ac041bc0270414867e19a1b778fb4397fce`, CodeQL, Gitleaks, Scorecard, and workbook consistency completed successfully. Dependency-review run `47742694625`, attempt 2, passed for the psutil update after the dependency graph was enabled. Review the runs for the actual release commit and approve any that await approval.
 
+The public-repository fork workflow policy is set to require approval only for first-time contributors who are new to GitHub. This is a gate for fork pull requests; it does not apply to pull requests from branches in this repository or restart runs that were already awaiting approval.
+
 ### Manual button acceptance
 
 On the supported Windows/Excel version and an isolated runner, use disposable synthetic workbook copies. Record the commit SHA, Windows version, Excel version and build, macro-security settings, operator, date, and results. Open both workbooks in the same Excel session, verify the dashboard button is visible and usable at the normal window size, and physically click it. Verify the expected security prompt or policy, full-path confirmation, update, output, and cancellation behavior. Review the result without saving the source, then record pass/fail and attach the evidence to the release record. This test remains outstanding.
