@@ -10,6 +10,7 @@ import platform
 import re
 import subprocess
 import sys
+import tempfile
 import time
 import unittest
 import zipfile
@@ -24,8 +25,7 @@ def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def run_tests() -> dict:
-    log = Path("/tmp/temp-contest-unittest.log")
+def run_tests(log_dir: Path | None = None) -> dict:
     result = subprocess.run(
         [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py", "-v"],
         cwd=ROOT,
@@ -34,16 +34,30 @@ def run_tests() -> dict:
         text=True,
         check=False,
     )
-    log.write_text(result.stdout, encoding="utf-8")
+    with tempfile.NamedTemporaryFile(
+        mode="w", encoding="utf-8", prefix="temp-contest-unittest-",
+        suffix=".log", dir=log_dir, delete=False,
+    ) as log_file:
+        log_file.write(result.stdout)
+        log = Path(log_file.name)
     match = re.search(r"Ran (\d+) tests?", result.stdout)
     run_count = int(match.group(1)) if match else 0
+    skipped_match = re.search(r"skipped=(\d+)", result.stdout)
+    skipped = int(skipped_match.group(1)) if skipped_match else 0
     failures = result.stdout.count("FAIL:")
     errors = result.stdout.count("ERROR:")
+    if result.returncode != 0 or run_count == 0:
+        status = "FAIL"
+    elif skipped:
+        status = "NOT_VERIFIED"
+    else:
+        status = "PASS"
     return {
-        "status": "PASS" if result.returncode == 0 else "FAIL",
+        "status": status,
         "run": run_count,
         "failures": failures,
         "errors": errors,
+        "skipped": skipped,
         "log": str(log),
     }
 
@@ -65,12 +79,13 @@ def verify_source() -> dict:
 
 def verify_workbook() -> dict:
     try:
-        with zipfile.ZipFile(ROOT / "Foodbank_Donation_Counter.xlsm") as archive:
-            if archive.testzip() is not None:
-                raise ValueError("XLSM ZIP integrity failed.")
-        with zipfile.ZipFile(ROOT / "En - Holiday Foodbank Campaign.xlsx") as archive:
-            if archive.testzip() is not None:
-                raise ValueError("Campaign XLSX ZIP integrity failed.")
+        for filename in ("Foodbank_Donation_Counter.xlsm", "En - Holiday Foodbank Campaign.xlsx"):
+            with zipfile.ZipFile(ROOT / filename) as archive:
+                names = archive.namelist()
+                if len(names) != len(set(names)):
+                    raise ValueError(f"{filename} contains duplicate ZIP member names.")
+                if archive.testzip() is not None:
+                    raise ValueError(f"{filename} ZIP integrity failed.")
         return {"status": "PASS", "detail": "Both workbook ZIP packages are valid."}
     except Exception as exc:
         return {"status": "FAIL", "detail": str(exc)}
@@ -101,7 +116,7 @@ def verify_desktop() -> dict:
     if platform.system() != "Windows":
         return {
             "status": "NOT_VERIFIED",
-            "detail": "Licensed Windows desktop Excel is unavailable in this Linux environment.",
+            "detail": "The desktop harness requires licensed Windows desktop Excel.",
         }
     return {
         "status": "NOT_VERIFIED",
@@ -141,7 +156,11 @@ def main() -> int:
     parser.add_argument("--static", action="store_true")
     parser.add_argument("--workbook", action="store_true")
     parser.add_argument("--vba", action="store_true")
-    parser.add_argument("--oracle", action="store_true")
+    parser.add_argument("--unit", action="store_true", help="Run the Python unit-test suite.")
+    parser.add_argument("--python-oracle", action="store_true",
+                        help="Run Python tests, including the independent reference-model tests.")
+    parser.add_argument("--oracle", action="store_true",
+                        help="Legacy alias for --python-oracle; does not execute Excel.")
     parser.add_argument("--security", action="store_true")
     parser.add_argument("--desktop", action="store_true")
     parser.add_argument("--performance", action="store_true")
@@ -149,7 +168,9 @@ def main() -> int:
     parser.add_argument("--json", type=Path)
     parser.add_argument("--markdown", type=Path)
     args = parser.parse_args()
-    selected = args.all or args.static or args.workbook or args.vba or args.oracle or args.security or args.desktop or args.performance or args.release
+    selected = (args.all or args.static or args.workbook or args.vba or args.unit
+                or args.python_oracle or args.oracle or args.security or args.desktop
+                or args.performance or args.release)
     if not selected:
         args.all = True
 
@@ -158,13 +179,17 @@ def main() -> int:
             ["git", "-C", str(ROOT), "rev-parse", "HEAD"],
             capture_output=True, text=True, check=True
         ).stdout.strip(),
+        "working_tree_dirty": bool(subprocess.run(
+            ["git", "-C", str(ROOT), "status", "--porcelain"],
+            capture_output=True, text=True, check=True
+        ).stdout),
         "started_utc": datetime.now(timezone.utc).isoformat(),
         "platform": platform.platform(),
         "python": platform.python_version(),
         "status": "PASS",
         "checks": {},
     }
-    if args.all or args.static or args.oracle:
+    if args.all or args.static or args.unit or args.python_oracle or args.oracle:
         report["checks"]["python_tests"] = run_tests()
     if args.all or args.workbook:
         report["checks"]["workbook_package"] = verify_workbook()
@@ -193,6 +218,7 @@ def main() -> int:
         "# Repository Verification",
         "",
         f"- Commit: `{report['commit_sha']}`",
+        f"- Working tree dirty: `{report['working_tree_dirty']}`",
         f"- Status: **{report['status']}**",
         f"- Platform: `{report['platform']}`",
         f"- Python: `{report['python']}`",

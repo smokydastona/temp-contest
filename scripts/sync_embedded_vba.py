@@ -224,15 +224,20 @@ def synchronize(workbook_path: Path, source_path: Path) -> None:
     source = source_path.read_text(encoding="cp1252")
     compressed = compress_source(source)
     with zipfile.ZipFile(workbook_path, "r") as original:
-        if VBA_PART not in original.namelist():
+        names = original.namelist()
+        if len(names) != len(set(names)):
+            raise ValueError("The workbook contains duplicate ZIP member names.")
+        if original.testzip() is not None:
+            raise ValueError("The workbook failed ZIP integrity checks.")
+        if VBA_PART not in names:
             raise ValueError("The workbook does not contain xl/vbaProject.bin.")
         project_bytes = original.read(VBA_PART)
         before_parts = {
             name: original.read(name)
-            for name in original.namelist()
+            for name in names
             if name != VBA_PART
         }
-        before_names = set(original.namelist())
+        before_names = set(names)
 
     module_path, _ = _find_module(project_bytes)
     replacement = compressed
