@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Replaced the contest poster PNG with the approved PDF from the audit-remediation branch.
 - Added Copilot repository instructions and a JSON-reporting CLI entry point for the existing isolated Windows Excel integration/oracle harness. Original workbook/source paths are preserved; desktop execution remains unverified.
 - Added a synthetic desktop VBA-to-Python-oracle comparator using disposable instrumented workbooks; desktop execution remains unverified.
 - With owner approval, identical qualifying source rows sharing a nonblank transaction ID now exclude the entire donation group for review. Distinct donation lines still combine; blank IDs still count per line.

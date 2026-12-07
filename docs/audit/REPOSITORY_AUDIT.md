@@ -71,4 +71,6 @@ No pull requests, releases, or tags were returned by the repository APIs. No rel
 
 Follow-up decision, 2026-12-06: the owner approved rejecting exact duplicate qualifying source rows for review while retaining amount combination for distinct lines. The implementation now invalidates the whole affected transaction group. This supersedes the approval blocker in AUD-008 for duplicate-row semantics only; the ahead branch was not merged, and its other changes remain separate.
 
+Follow-up decision, 2026-12-07: the owner approved replacing the PNG poster with the branch's PDF while retaining the newer VBA and workbook on `main`. The branch was integrated with those conflict resolutions; the duplicate-row runtime verification remains outstanding.
+
 Historical workbook content and repository files were inspected locally. This audit cannot verify GitHub settings hidden by the session token, the provenance of historical records, licensed desktop Excel behavior, the physical button interaction, or any copy/artifact outside the Git repository.
