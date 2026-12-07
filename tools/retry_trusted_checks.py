@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import subprocess
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 REPOSITORY = "smokydastona/temp-contest"
@@ -39,7 +40,8 @@ def rejection_reason(run: dict, pr: dict, files: list[dict], repository: str) ->
     if not workflow or run.get("name") != workflow[0]:
         return "workflow is not allowlisted"
     if (
-        run.get("event") != "pull_request"
+        run.get("event") not in {"pull_request", "push"}
+        or (run.get("event") == "push" and run.get("path") != ".github/workflows/workbook-consistency.yml")
         or run.get("status") != "completed"
         or run.get("conclusion") != "action_required"
         or run.get("run_attempt") != 1
@@ -79,30 +81,34 @@ def api(*args: str) -> object:
     return json.loads(result.stdout) if result.stdout else None
 
 
-def main() -> int:
-    event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
-    repository = os.environ["GITHUB_REPOSITORY"]
-    event_run = event["workflow_run"]
-    run_id = event_run["id"]
+def retry_run(run_id: int, repository: str) -> None:
     if not isinstance(run_id, int) or isinstance(run_id, bool) or run_id < 1:
         raise ValueError("Invalid workflow run ID.")
-    if repository != REPOSITORY:
-        print("Skipped: unexpected repository.")
-        return 0
     run = api(f"repos/{repository}/actions/runs/{run_id}")
     if not isinstance(run, dict):
         raise ValueError("Unexpected workflow run response.")
+    if (
+        run.get("path") not in WORKFLOWS
+        or run.get("status") != "completed"
+        or run.get("conclusion") != "action_required"
+        or run.get("run_attempt") != 1
+        or run.get("event") not in {"pull_request", "push"}
+        or (run.get("actor") or {}).get("login") != OWNER
+        or (run.get("head_repository") or {}).get("full_name") != REPOSITORY
+    ):
+        print(f"Skipped run {run_id}: not an eligible held check.")
+        return
     branch = run.get("head_branch")
     if not isinstance(branch, str) or not branch:
         print("Skipped: missing head branch.")
-        return 0
+        return
     prs = api(
         "--method", "GET", f"repos/{repository}/pulls",
         "-f", "state=open", "-f", f"head={OWNER}:{branch}", "-f", "base=main",
     )
     if not isinstance(prs, list) or len(prs) != 1:
         print("Skipped: expected one open PR for the head branch.")
-        return 0
+        return
     number = prs[0].get("number")
     if not isinstance(number, int) or isinstance(number, bool) or number < 1:
         raise ValueError("Invalid pull request number.")
@@ -114,9 +120,38 @@ def main() -> int:
     reason = rejection_reason(run, pr, files, repository)
     if reason:
         print(f"Skipped: {reason}.")
-        return 0
+        return
     api("--method", "POST", f"repos/{repository}/actions/runs/{run_id}/rerun")
     print(f"Requested one retry of workflow run {run_id}.")
+
+
+def main() -> int:
+    repository = os.environ["GITHUB_REPOSITORY"]
+    if repository != REPOSITORY or os.environ["GITHUB_REF"] != "refs/heads/main":
+        print("Skipped: unexpected repository or ref.")
+        return 0
+    event_name = os.environ["GITHUB_EVENT_NAME"]
+    if event_name == "workflow_run":
+        event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
+        retry_run(event["workflow_run"]["id"], repository)
+    elif event_name in {"schedule", "workflow_dispatch"}:
+        since = (datetime.now(timezone.utc) - timedelta(days=1)).date().isoformat()
+        pages = api(
+            "--method", "GET", "--paginate", "--slurp",
+            f"repos/{repository}/actions/runs", "-f", "status=action_required",
+            "-f", "per_page=100", "-f", f"created=>={since}",
+        )
+        if not isinstance(pages, list) or not all(
+            isinstance(page, dict) and isinstance(page.get("workflow_runs"), list) for page in pages
+        ):
+            raise ValueError("Unexpected workflow run list response.")
+        if pages and pages[0].get("total_count", 0) > 1000:
+            raise ValueError("Too many held runs for a complete bounded scan.")
+        for page in pages:
+            for run in page["workflow_runs"]:
+                retry_run(run["id"], repository)
+    else:
+        raise ValueError(f"Unsupported trigger: {event_name}")
     return 0
 
 
