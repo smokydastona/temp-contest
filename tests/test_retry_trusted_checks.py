@@ -37,6 +37,13 @@ class RetryTrustedChecksTests(unittest.TestCase):
     def test_owner_pr_check_can_be_retried(self) -> None:
         self.assertIsNone(rejection_reason(self.run, self.pr, self.files, REPOSITORY))
 
+    def test_owner_pr_push_check_can_be_retried(self) -> None:
+        self.run.update(
+            event="push", name="Workbook source consistency",
+            path=".github/workflows/workbook-consistency.yml",
+        )
+        self.assertIsNone(rejection_reason(self.run, self.pr, self.files, REPOSITORY))
+
     def test_untrusted_or_stale_runs_are_rejected(self) -> None:
         cases = (
             ("fork", {"head_repository": {"full_name": "other/repo"}}, {}, self.files),
@@ -74,7 +81,10 @@ class RetryTrustedChecksTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             event = Path(directory) / "event.json"
             event.write_text(json.dumps({"workflow_run": {"id": 123}}), encoding="utf-8")
-            environment = {"GITHUB_EVENT_PATH": str(event), "GITHUB_REPOSITORY": REPOSITORY}
+            environment = {
+                "GITHUB_EVENT_PATH": str(event), "GITHUB_REPOSITORY": REPOSITORY,
+                "GITHUB_REF": "refs/heads/main", "GITHUB_EVENT_NAME": "workflow_run",
+            }
             with patch.dict("os.environ", environment), patch(
                 "tools.retry_trusted_checks.api",
                 side_effect=[self.run, [{"number": 7}], self.pr, [self.files], None],
@@ -90,6 +100,18 @@ class RetryTrustedChecksTests(unittest.TestCase):
             ) as api:
                 self.assertEqual(main(), 0)
                 self.assertEqual(api.call_count, 4)
+
+    def test_scheduled_scan_checks_discovered_runs(self) -> None:
+        environment = {
+            "GITHUB_REPOSITORY": REPOSITORY, "GITHUB_REF": "refs/heads/main",
+            "GITHUB_EVENT_NAME": "schedule",
+        }
+        with patch.dict("os.environ", environment), patch(
+            "tools.retry_trusted_checks.api",
+            return_value=[{"workflow_runs": [{"id": 123}]}],
+        ), patch("tools.retry_trusted_checks.retry_run") as retry:
+            self.assertEqual(main(), 0)
+            retry.assert_called_once_with(123, REPOSITORY)
 
 
 if __name__ == "__main__":
