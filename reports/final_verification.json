@@ -1,7 +1,7 @@
 {
-  "commit_sha": "cca358f7b96961d35387f300712fa474fc0a2cec",
-  "working_tree_dirty": true,
-  "started_utc": "2026-12-07T06:14:11.359079+00:00",
+  "commit_sha": "e9e4b6e7b0de723ee84987b5c0b69e9a001fb407",
+  "working_tree_dirty": false,
+  "started_utc": "2026-12-07T06:16:11.335837+00:00",
   "platform": "Linux-6.12.115-adc.6-x86_64-with-glibc2.39",
   "python": "3.12.3",
   "status": "NOT_VERIFIED",
@@ -25,7 +25,7 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "log": "/tmp/temp-contest-unittest-n21reaql.log"
+      "log": "/tmp/temp-contest-unittest-kah_qtr5.log"
     },
     "workbook_package": {
       "status": "PASS",
@@ -63,28 +63,28 @@
       "status": "PASS",
       "measurements": {
         "162": {
-          "median_seconds": 0.002184977000069921,
-          "worst_seconds": 0.002421719000039957
+          "median_seconds": 0.0020388700002058613,
+          "worst_seconds": 0.002617850999968141
         },
         "5000": {
-          "median_seconds": 0.06675398199990923,
-          "worst_seconds": 0.06906508600013694
+          "median_seconds": 0.06584687400004441,
+          "worst_seconds": 0.06852791800019986
         },
         "10000": {
-          "median_seconds": 0.12527822399988509,
-          "worst_seconds": 0.13912487099992177
+          "median_seconds": 0.12743097199995645,
+          "worst_seconds": 0.13628361900009622
         },
         "25000": {
-          "median_seconds": 0.3169413599998734,
-          "worst_seconds": 0.33787525899992943
+          "median_seconds": 0.3218908260000717,
+          "worst_seconds": 0.33997059300008914
         },
         "50000": {
-          "median_seconds": 0.6397756179999305,
-          "worst_seconds": 0.6710061589999441
+          "median_seconds": 0.6426562690000992,
+          "worst_seconds": 0.6748698910000712
         },
         "100000": {
-          "median_seconds": 1.2906306309998854,
-          "worst_seconds": 1.35016723800004
+          "median_seconds": 1.3573319750000792,
+          "worst_seconds": 1.383886235999853
         }
       }
     },
@@ -93,5 +93,5 @@
       "detail": "The desktop harness requires licensed Windows desktop Excel."
     }
   },
-  "finished_utc": "2026-12-07T06:14:23.353447+00:00"
+  "finished_utc": "2026-12-07T06:16:23.622031+00:00"
 }
