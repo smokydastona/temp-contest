@@ -1,0 +1,63 @@
+{
+  "commit_sha": "5ab3226d3fa346a2bbd31c79d81fde524583c6a7",
+  "started_utc": "2026-12-07T03:16:48.958625+00:00",
+  "platform": "Linux-6.12.115-adc.6-x86_64-with-glibc2.39",
+  "python": "3.12.3",
+  "status": "NOT_VERIFIED",
+  "checks": {
+    "python_tests": {
+      "status": "PASS",
+      "run": 36,
+      "failures": 0,
+      "errors": 0,
+      "log": "/tmp/temp-contest-unittest.log"
+    },
+    "workbook_package": {
+      "status": "PASS",
+      "detail": "Both workbook ZIP packages are valid."
+    },
+    "vba_source": {
+      "status": "PASS",
+      "detail": "Standalone and embedded VBA source match."
+    },
+    "security_markers": {
+      "status": "PASS",
+      "detail": "No obvious private-key or AWS access-key markers found.",
+      "files": []
+    },
+    "python_performance": {
+      "status": "PASS",
+      "measurements": {
+        "162": {
+          "median_seconds": 0.0020720569999639338,
+          "worst_seconds": 0.002404122000029929
+        },
+        "5000": {
+          "median_seconds": 0.0652787610000587,
+          "worst_seconds": 0.06662275399992268
+        },
+        "10000": {
+          "median_seconds": 0.12874408199991194,
+          "worst_seconds": 0.13166809800009105
+        },
+        "25000": {
+          "median_seconds": 0.3212177759999122,
+          "worst_seconds": 0.33221690400000625
+        },
+        "50000": {
+          "median_seconds": 0.651941054999952,
+          "worst_seconds": 0.6730572669999901
+        },
+        "100000": {
+          "median_seconds": 1.2897671900000205,
+          "worst_seconds": 1.3316212900000437
+        }
+      }
+    },
+    "desktop_excel": {
+      "status": "NOT_VERIFIED",
+      "detail": "Licensed Windows desktop Excel is unavailable in this Linux environment."
+    }
+  },
+  "finished_utc": "2026-12-07T03:16:59.787172+00:00"
+}

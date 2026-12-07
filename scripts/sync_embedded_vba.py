@@ -227,6 +227,12 @@ def synchronize(workbook_path: Path, source_path: Path) -> None:
         if VBA_PART not in original.namelist():
             raise ValueError("The workbook does not contain xl/vbaProject.bin.")
         project_bytes = original.read(VBA_PART)
+        before_parts = {
+            name: original.read(name)
+            for name in original.namelist()
+            if name != VBA_PART
+        }
+        before_names = set(original.namelist())
 
     module_path, _ = _find_module(project_bytes)
     replacement = compressed
@@ -273,6 +279,13 @@ def synchronize(workbook_path: Path, source_path: Path) -> None:
                     raise ValueError("The updated XLSM package failed ZIP integrity checks.")
                 if check.read(VBA_PART) != updated_project:
                     raise ValueError("The updated VBA project was not written to the XLSM.")
+                if set(check.namelist()) != before_names:
+                    raise ValueError("The synchronizer changed the XLSM package member list.")
+                for name, payload in before_parts.items():
+                    if check.read(name) != payload:
+                        raise ValueError(
+                            f"The synchronizer changed unrelated XLSM package member {name}."
+                        )
             os.replace(output_path, workbook_path)
         finally:
             output_path.unlink(missing_ok=True)

@@ -1,0 +1,48 @@
+#!/usr/bin/env python3
+"""Verify workbook ZIP integrity and produce an uncompressed member manifest."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def manifest(workbook: Path) -> dict[str, dict]:
+    with zipfile.ZipFile(workbook, "r") as archive:
+        if archive.testzip() is not None:
+            raise ValueError("Workbook ZIP integrity check failed.")
+        return {
+            name: {
+                "sha256": hashlib.sha256(archive.read(name)).hexdigest(),
+                "size": len(archive.read(name)),
+            }
+            for name in archive.namelist()
+        }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--workbook", type=Path, default=ROOT / "Foodbank_Donation_Counter.xlsm")
+    parser.add_argument("--manifest", type=Path)
+    args = parser.parse_args()
+    try:
+        result = manifest(args.workbook.resolve())
+        output = json.dumps(result, indent=2, sort_keys=True)
+        if args.manifest:
+            args.manifest.parent.mkdir(parents=True, exist_ok=True)
+            args.manifest.write_text(output + "\n", encoding="utf-8")
+        else:
+            print(output)
+        return 0
+    except Exception as exc:
+        print(exc)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

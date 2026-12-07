@@ -23,6 +23,8 @@ Environment: Linux, Python 3.12; dependencies installed in an isolated virtual e
 
 ## Independent reference-model coverage
 
+Final local verification, 2026-12-07: **36 Python tests passed** through the consolidated verifier. Static package/VBA/security checks passed. The unified `--all` report remains `NOT_VERIFIED` because this environment has no licensed Windows desktop Excel.
+
 Follow-up verification, 2026-12-07: all **32 Python tests** passed after adding the agent-friendly CLI. An actual Linux invocation passed package/source checks, emitted JSON `status: not_run` with a Windows desktop Excel requirement, and exited 1. CLI desktop gating and failure-report tests are mocked unit tests, not Excel evidence. The Windows execution path, Office licensing probe, and process cleanup remain unverified in this environment.
 
 Follow-up verification, 2026-12-07: the 30-test Python suite passed, including comparator extraction/mismatch/failure-report tests and disposable-workbook instrumentation checks. `actionlint -no-color` passed. Five synthetic oracle-comparison cases and a four-run desktop driver were added to the trusted Windows workflow, but have **not** run in Excel; local mocked-runner tests do not establish VBA execution. The comparator does not independently compute the fingerprint or verify physical button interaction.

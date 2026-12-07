@@ -13,6 +13,16 @@ python -m pip install -r tests/requirements-excel.txt
 python -m unittest discover -s tests -p "test_*.py" -v
 ```
 
+The consolidated verifier also supports explicit modes:
+
+```text
+python tools/verify_repository.py --static --workbook --vba --oracle --security
+python tools/verify_repository.py --performance
+python tools/verify_repository.py --all --json reports/verification.json --markdown reports/verification.md
+```
+
+The verifier emits explicit `PASS`, `FAIL`, and `NOT_VERIFIED` states. An `NOT_VERIFIED` desktop check makes `--all` nonzero; it is never converted into a pass.
+
 These checks verify ZIP integrity, workbook sheet structure, the blank summary template, embedded VBA source, required output headings, button caption/action, and static safeguards against production source saving or shell execution. `tests/donation_reference.py` independently exercises the documented grouping and amount rules over synthetic input. These checks do not compile or execute VBA or establish that Excel output matches the reference model.
 
 The local Python suite also includes seeded generated cases that check repeatability, input immutability, and count/line reconciliation. It is not a property-testing substitute for desktop execution and it does not verify workbook sheet preservation.

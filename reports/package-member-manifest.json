@@ -1,0 +1,54 @@
+{
+  "[Content_Types].xml": {
+    "sha256": "95c559afe233b4b9c830ee611e5f3085221ddadd546402f0835054f5172293c3",
+    "size": 1334
+  },
+  "_rels/.rels": {
+    "sha256": "1285b20099c64699001f9d90ea040ca1c177fa99bc3ae8a841128874820f01a4",
+    "size": 587
+  },
+  "docProps/app.xml": {
+    "sha256": "af7477455aa62c5c141635eb27da266b0baee8d4be7086d2aa9f427b47309f70",
+    "size": 787
+  },
+  "docProps/core.xml": {
+    "sha256": "5e20d5072a20e5b2785e57067c813bdc80da22cb088d90df308aca36e628585e",
+    "size": 592
+  },
+  "xl/_rels/workbook.xml.rels": {
+    "sha256": "d808e3acb436fbe103b60b2479c6666ef3edb875ad52cf5d81fa96a8aeca075c",
+    "size": 801
+  },
+  "xl/drawings/vmlDrawing1.vml": {
+    "sha256": "3149777e4d206535eecc478254bc39c158ad0d20ef75777a8e7fd98a4959ea6e",
+    "size": 1321
+  },
+  "xl/sharedStrings.xml": {
+    "sha256": "9863950f112dfd694fbcb22d2e6c34252e200e5a2928cc21e7f87adfba27d498",
+    "size": 653
+  },
+  "xl/styles.xml": {
+    "sha256": "4bde452c6071dcf1863addc1ac064a19fe4cf39f09d97c6130ea2f969fd301dc",
+    "size": 2294
+  },
+  "xl/theme/theme1.xml": {
+    "sha256": "75104b2164c20dab2578383d827deac3a7eec077c3f7c99a4099a551fdebb134",
+    "size": 6994
+  },
+  "xl/vbaProject.bin": {
+    "sha256": "dab873b868358bb422d15432f6e6180b7a5c295b838f47cbdbc00463e52fe5e0",
+    "size": 30208
+  },
+  "xl/workbook.xml": {
+    "sha256": "3efb321d41d0bb33fb548bc738769c12aeb4644d3c4c96a2003da3621dc8c36c",
+    "size": 553
+  },
+  "xl/worksheets/_rels/sheet1.xml.rels": {
+    "sha256": "acd76c2fc62aa871a0ea96e9ef7e1bd10ee309393f6e72fc3796e9a2c46565cb",
+    "size": 304
+  },
+  "xl/worksheets/sheet1.xml": {
+    "sha256": "a02e884524a9b7b28e4a3c6ab1200cdb7550e1e07e0d34a291d53d19cc151cec",
+    "size": 2389
+  }
+}
