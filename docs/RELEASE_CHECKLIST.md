@@ -28,14 +28,15 @@
 | Physical dashboard button acceptance | NOT TESTED | Complete the manual acceptance procedure in `docs/TESTING.md` |
 | Self-hosted runner isolation and protected workflow | NOT VERIFIED | Require a dedicated account, runner group and protected main; a branch-local workflow guard alone can be bypassed by modified workflow code |
 | Historical fixture and artifact privacy review | INCOMPLETE | Owner reports historical data was synthetic; a repository inventory cannot independently establish provenance or inspect external copies |
-| Branch protection | NOT VERIFIED | Repository protection API returned HTTP 403 to this session |
+| Branch protection | CONFIGURATION VERIFIED | Active `Main` ruleset targets the default branch, requires a pull request and four checks, blocks deletion and force pushes, and has no bypass actors. Enforcement through an actual pull request remains to be verified. |
 | Production VBA free of test hooks | STATIC CHECK PASSED; EXCEL NOT TESTED | Test-only instrumentation is built into a disposable copy; manually test the production artifact |
 | Performance budgets and expanded collision tests | INCOMPLETE | Collision cases are present but unrun; agree a target workload and measurable thresholds, then test in desktop Excel |
 | Test report and human-readable log reviewed | BLOCKED | No desktop Excel run is available |
 | Production release | BLOCKED | Every desktop integration gate must pass |
 | Independent Python rule model | PASS LOCALLY; NOT COMPARED WITH EXCEL | `tests/donation_reference.py` and `tests/test_donation_rules.py`; compare expected results with a desktop run |
-| CodeQL, Gitleaks, dependency review, and Scorecard workflows | CONFIGURED; REMOTE RESULTS PENDING | Workflows require maintainer approval and completed runs; configuration alone is not evidence |
-| Actions workflow approval | BLOCKED | Run `47478564380` is awaiting maintainer approval and has zero jobs; approve in GitHub Actions, then review its results |
+| CodeQL, Gitleaks, and Scorecard workflows | PASS ON BASELINE COMMIT | GitHub Actions runs `47742748341`, `47742748425`, and `47742748408` succeeded on `f82b4ac041bc0270414867e19a1b778fb4397fce`; check the target release commit separately. |
+| Dependency review | PASS FOR PSUTIL UPDATE | PR workflow run `47742694625`, attempt 2, succeeded after the dependency graph was enabled; it reported no introduced high-or-higher vulnerabilities. Verify the check again on the target PR. |
+| Actions workflow approval | OPERATOR ACTION MAY BE REQUIRED | Approve any target-commit runs awaiting approval and review their job results; an approval alone is not a pass. |
 
 ## Historical inventory
 

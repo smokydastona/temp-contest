@@ -2,6 +2,12 @@
 
 Audit date: 2026-12-05
 
+## Follow-up evidence, 2026-12-07
+
+On `f82b4ac041bc0270414867e19a1b778fb4397fce`, 37 local Python tests passed with the updated dependency pins. GitHub Actions runs `47742748346` (workbook consistency), `47742748341` (CodeQL), `47742748425` (Gitleaks), and `47742748408` (Scorecard) completed successfully.
+
+The GitHub API reports an active `Main` ruleset targeting the default branch, requiring a pull request and the four configured checks, prohibiting deletion and non-fast-forward pushes, with no bypass actors. A pull request remains blocked while its required runs await approval. After the owner enabled the dependency graph, dependency-review run `47742694625`, attempt 2, succeeded for the psutil update and reported no introduced high-or-higher vulnerabilities. Runner settings remain inaccessible to this session, and no desktop Excel result is claimed.
+
 ## Local results
 
 Environment: Linux, Python 3.12; dependencies installed in an isolated virtual environment from `tests/requirements-excel.txt`.
@@ -17,7 +23,7 @@ Environment: Linux, Python 3.12; dependencies installed in an isolated virtual e
 | Desktop Excel compilation/runtime | NOT RUN | No licensed desktop Excel in this environment. |
 | Physical dashboard button | NOT RUN | Existing harness invokes the button's `OnAction` via `Application.Run`. |
 | Windows runner workflow | NOT RUN | GitHub run `47478564380` awaits maintainer approval; it has zero jobs and no logs. |
-| GitHub branch protection / Actions runner settings | NOT VERIFIED | Settings endpoints returned HTTP 403 to the session integration. |
+| GitHub branch protection / Actions runner settings | SEE FOLLOW-UP | Main's active ruleset was subsequently inspected via the rulesets API; runner settings still returned HTTP 403. |
 | GitHub secret scanning alerts | NOT VERIFIED | Alerts endpoint returned HTTP 403; this is not evidence of zero alerts. |
 | CodeQL alerts | NOT AVAILABLE | API returned “no analysis found”. |
 

@@ -46,7 +46,7 @@ For a machine-readable consolidated verifier, run:
 python tools/verify_repository.py --all --json reports/verification.json --markdown reports/verification.md
 ```
 
-The `--all` mode returns a nonzero status on Linux and whenever desktop Excel verification is not executed. Use `--static --workbook --vba --oracle --security` for a local check that does not claim desktop execution.
+The `--all` mode returns a nonzero status on Linux and whenever desktop Excel verification is not executed. Use `--unit --workbook --vba --security` for a local check that does not claim desktop execution. The `--python-oracle` and legacy `--oracle` options run the Python suite, not a desktop Excel comparison.
 
 After every `.bas` change, run `python scripts/sync_embedded_vba.py` and include the updated `.xlsm` in the same change. The embedded module must match the complete `.bas` text exactly, except for Windows versus Unix line endings. The **Verify embedded VBA** check runs on pushes and pull requests; configure it as a required branch-protection check to block mismatched merges. The synchronizer resizes the module stream within the existing compound-file FAT capacity; it does not compile or regenerate VBA P-code, so desktop Excel verification remains required.
 

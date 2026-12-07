@@ -14,15 +14,16 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def manifest(workbook: Path) -> dict[str, dict]:
     with zipfile.ZipFile(workbook, "r") as archive:
+        names = archive.namelist()
+        if len(names) != len(set(names)):
+            raise ValueError("Workbook contains duplicate ZIP member names.")
         if archive.testzip() is not None:
             raise ValueError("Workbook ZIP integrity check failed.")
-        return {
-            name: {
-                "sha256": hashlib.sha256(archive.read(name)).hexdigest(),
-                "size": len(archive.read(name)),
-            }
-            for name in archive.namelist()
-        }
+        result = {}
+        for name in names:
+            payload = archive.read(name)
+            result[name] = {"sha256": hashlib.sha256(payload).hexdigest(), "size": len(payload)}
+        return result
 
 
 def main() -> int:
