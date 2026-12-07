@@ -19,6 +19,18 @@ The local Python suite also includes seeded generated cases that check repeatabi
 
 ## Desktop Excel integration
 
+### Agent-friendly CLI
+
+Use the existing Windows COM/Devkit infrastructure, not xlwings, via:
+
+```text
+python tools/run_integration_suite.py --devkit-root PATH_TO_CLEAN_DEVKIT_CHECKOUT --report-directory PATH_TO_NEW_REPORT_DIRECTORY
+```
+
+The Devkit checkout must be at `0e2270108cc5e8e917d3d21bb7b602a3f9c78ff2`. The CLI first runs repository tests, including embedded-source equality; refuses desktop execution outside Windows or when Excel is already running; checks an activated Office product; creates disposable synthetic copies; instruments only the control copy; runs the existing recovery harness and oracle comparator; and retains reports/logs. It emits JSON and exits nonzero on failure or `not_run`. Use a new report directory for each run. Desktop execution of this CLI remains unverified here.
+
+The Devkit's watchdog has its own budgets; the CLI also bounds subprocess execution. A subprocess timeout alone does not guarantee Excel or its watchdog exited. On timeout, inspect the dedicated test account for retained processes and workbook locks before rerunning; never terminate another user's Excel session. This tool is not suitable for shared interactive desktops. It does not auto-configure Trust Center, save original workbooks, verify physical clicks, or prove production-artifact compilation. `DisplayAlerts=False` is not a substitute for the existing disposable-copy dialog suppression.
+
 The manually dispatched **Excel Integration Tests** workflow requires a self-hosted Windows runner labeled `self-hosted`, `windows`, and `excel`, with licensed/activated desktop Excel and an interactive session. The runner must support Node 24 actions (runner version 2.327.1 or later). It verifies Excel COM startup and an activated Office license, creates disposable workbook copies, and records the commit SHA, workflow run URL, Windows/Excel versions and build, runner name/OS/architecture, and start/finish times.
 
 The workflow includes a hosted preflight that rejects non-`main` dispatches before scheduling the self-hosted job. A workflow selected from another ref can itself be modified, so configure protected `main`, restricted dispatch permissions and a restricted runner group as independent enforcement. Use a dedicated Windows account and isolate it from unrelated documents; these settings have not been verified.
