@@ -35,7 +35,7 @@
 | Production release | BLOCKED | Every desktop integration gate must pass |
 | Independent Python rule model | PASS LOCALLY; NOT COMPARED WITH EXCEL | `tests/donation_reference.py` and `tests/test_donation_rules.py`; compare expected results with a desktop run |
 | CodeQL, Gitleaks, and Scorecard workflows | PASS ON BASELINE COMMIT | GitHub Actions runs `47742748341`, `47742748425`, and `47742748408` succeeded on `f82b4ac041bc0270414867e19a1b778fb4397fce`; check the target release commit separately. |
-| Dependency review | NOT VERIFIED | The dependency graph API is accessible after being enabled. The last completed PR check failed with HTTP 403 before enablement; rerun and inspect its actual result. |
+| Dependency review | PASS FOR PSUTIL UPDATE | PR workflow run `47742694625`, attempt 2, succeeded after the dependency graph was enabled; it reported no introduced high-or-higher vulnerabilities. Verify the check again on the target PR. |
 | Actions workflow approval | OPERATOR ACTION MAY BE REQUIRED | Approve any target-commit runs awaiting approval and review their job results; an approval alone is not a pass. |
 
 ## Historical inventory

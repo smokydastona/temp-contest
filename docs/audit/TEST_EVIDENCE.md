@@ -6,7 +6,7 @@ Audit date: 2026-12-05
 
 On `f82b4ac041bc0270414867e19a1b778fb4397fce`, 37 local Python tests passed with the updated dependency pins. GitHub Actions runs `47742748346` (workbook consistency), `47742748341` (CodeQL), `47742748425` (Gitleaks), and `47742748408` (Scorecard) completed successfully.
 
-The GitHub API reports an active `Main` ruleset targeting the default branch, requiring a pull request and the four configured checks, prohibiting deletion and non-fast-forward pushes, with no bypass actors. Actual enforcement through a pull request remains to be verified. The dependency-graph comparison API returned HTTP 200 after the owner enabled the graph; this does not establish a successful dependency-review workflow run. Runner settings remain inaccessible to this session, and no desktop Excel result is claimed.
+The GitHub API reports an active `Main` ruleset targeting the default branch, requiring a pull request and the four configured checks, prohibiting deletion and non-fast-forward pushes, with no bypass actors. A pull request remains blocked while its required runs await approval. After the owner enabled the dependency graph, dependency-review run `47742694625`, attempt 2, succeeded for the psutil update and reported no introduced high-or-higher vulnerabilities. Runner settings remain inaccessible to this session, and no desktop Excel result is claimed.
 
 ## Local results
 
