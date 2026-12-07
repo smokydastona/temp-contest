@@ -51,6 +51,7 @@ def fixtures() -> dict[str, list[tuple]]:
     d = DONATION_DESCRIPTION
     return {
         "single": [("A", d, 2.5, "T1", 2, None)],
+        "no_cashier": [(None, d, 1, "", 1, None)],
         "grouped": [
             ("A", d, 2, "T1", 1, None),
             ("A", d + " $5", 3.25, "T1", 1, None),
@@ -111,7 +112,11 @@ def expected_output(rows: list[tuple]) -> dict:
         "amount": str(sum(result.amounts.values(), Decimal("0")).quantize(Decimal("0.01"))),
         "lines": result.donation_lines,
         "missing_cashier": result.missing_cashier_lines,
-        "review_rows": sorted(review.row_number for review in result.reviews),
+        "reviews": [
+            {"row": review.row_number, "transaction_id": review.transaction_id,
+             "cashier": review.cashier, "description": review.description, "reason": review.reason}
+            for review in result.reviews
+        ],
     }
 
 
@@ -152,11 +157,27 @@ def extract_output(path: Path, source_path: Path) -> dict:
                 "amount": money(ws.cell(row, 3).value),
             }
         review_count = nonnegative_integer(ws["E6"].value, "review count")
-        review_start = total_row + 4
+        review_title = next(
+            (r for r in range(total_row + 1, ws.max_row + 1)
+             if ws.cell(r, 1).value == "Records Requiring Review"),
+            None,
+        )
+        if review_title is None:
+            raise AssertionError("Review section is missing.")
+        review_start = review_title + 2
         for row in range(review_start, review_start + review_count):
             if ws.cell(row, 1).value != "Prioritization" or not ws.cell(row, 6).value:
                 raise AssertionError("Review record is missing its source or reason.")
-        review_rows = sorted(nonnegative_integer(ws.cell(row, 2).value, "review row") for row in range(review_start, review_start + review_count))
+        reviews = [
+            {
+                "row": nonnegative_integer(ws.cell(row, 2).value, "review row"),
+                "transaction_id": ws.cell(row, 3).value or "",
+                "cashier": ws.cell(row, 4).value or "",
+                "description": ws.cell(row, 5).value or "",
+                "reason": ws.cell(row, 6).value,
+            }
+            for row in range(review_start, review_start + review_count)
+        ]
         donations = nonnegative_integer(ws.cell(total_row, 2).value, "donation count")
         if (nonnegative_integer(ws["E4"].value, "reported donation count") != donations
                 or nonnegative_integer(ws["E5"].value, "reported cashier count") != len(cashiers)
@@ -168,7 +189,7 @@ def extract_output(path: Path, source_path: Path) -> dict:
             "amount": money(ws.cell(total_row, 3).value),
             "lines": nonnegative_integer(ws["E3"].value, "donation lines"),
             "missing_cashier": nonnegative_integer(ws["E7"].value, "missing cashier count"),
-            "review_rows": review_rows,
+            "reviews": reviews,
         }
     finally:
         original.close()

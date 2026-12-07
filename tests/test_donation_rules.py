@@ -203,6 +203,27 @@ class DonationReferenceTests(unittest.TestCase):
         self.assertEqual(result.donation_lines, 0)
         self.assertEqual(len(result.reviews), 5)
 
+    def test_review_reasons_distinguish_invalid_inputs(self) -> None:
+        rows = [
+            donation(2, cashier=None, amount=0),
+            donation(3, cashier=ExcelError("#N/A"), amount=ExcelError("#DIV/0!")),
+            donation(4, amount="1.005"),
+            donation(5, amount=1.234),
+            donation(6, cashier=None, description="ordinary item"),
+            donation(7, cashier=None, description=ExcelError("#VALUE!")),
+        ]
+        result = calculate(rows)
+        self.assertEqual(
+            [(review.row_number, review.reason) for review in result.reviews],
+            [
+                (2, "Cashier identifier is blank. Donation amount must be greater than zero."),
+                (3, "Cashier identifier contains an Excel error. Donation amount contains an Excel error."),
+                (4, "Donation amount is malformed, not positive, or has fractions of a cent."),
+                (5, "Donation amount has fractions of a cent."),
+                (7, "Cashier identifier is blank. Item Description contains an Excel error."),
+            ],
+        )
+
     def test_empty_and_repeated_calculations_are_deterministic(self) -> None:
         self.assertEqual(calculate([]).counts, {})
         self.assertEqual(

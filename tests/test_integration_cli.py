@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import sys
 import tempfile
 import unittest
 from contextlib import redirect_stdout
@@ -15,6 +16,24 @@ spec.loader.exec_module(integration_cli)
 
 
 class IntegrationCliTests(unittest.TestCase):
+    def test_package_preflight_rejects_skipped_empty_and_incomplete_suites(self):
+        cases = (
+            ("Ran 2 tests in 0.001s\n\nOK\n", True),
+            ("Ran 2 tests in 0.001s\n\nOK (skipped=1)\n", False),
+            ("Ran 0 tests in 0.001s\n\nOK\n", False),
+            ("test runner terminated early\n", False),
+        )
+        with tempfile.TemporaryDirectory() as temporary:
+            log = Path(temporary) / "tests.log"
+            for output, passes in cases:
+                with self.subTest(output=output):
+                    command = [sys.executable, "-c", f"print({output!r}, end='')"]
+                    if passes:
+                        integration_cli.run(command, log, 30, unittest_suite=True)
+                    else:
+                        with self.assertRaises(RuntimeError):
+                            integration_cli.run(command, log, 30, unittest_suite=True)
+
     def test_non_windows_reports_not_run_without_invoking_excel(self):
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary) / "report"

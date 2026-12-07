@@ -25,6 +25,7 @@ class ExcelOracleTests(unittest.TestCase):
         ws["A2"], ws["B2"], ws["C2"] = "A", 1, 2.5
         ws["A3"], ws["B3"], ws["C3"] = "Grand Total", 1, 2.5
         ws["E3"], ws["E4"], ws["E5"], ws["E6"], ws["E7"], ws["E8"] = 1, 1, 1, 0, 0, 1
+        ws["A9"] = "Records Requiring Review"
         ws["J1"], ws["J2"], ws["J3"], ws["J4"] = (
             "Foodbank Donation Counter Output", "3", "123", 7
         )
@@ -53,7 +54,7 @@ class ExcelOracleTests(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError, "Invalid cashier count"):
             extract_output(self.output, self.source)
 
-    def test_extracts_review_rows(self):
+    def test_compares_complete_review_records_and_reasons(self):
         rows = fixtures()["duplicates"]
         create_fixture(self.source, rows)
         wb = load_workbook(self.source)
@@ -62,16 +63,28 @@ class ExcelOracleTests(unittest.TestCase):
         ws["A2"], ws["B2"], ws["C2"] = "A", 1, 1
         ws["A3"], ws["B3"], ws["C3"] = "Grand Total", 1, 1
         ws["E3"], ws["E4"], ws["E5"], ws["E6"], ws["E7"], ws["E8"] = 4, 1, 1, 3, 0, 1
+        ws["A9"] = "Records Requiring Review"
         ws["J1"], ws["J2"], ws["J3"], ws["J4"] = (
             "Foodbank Donation Counter Output", "3", "123", 9
         )
-        for row, source_row in enumerate((2, 3, 4), start=7):
+        for row, source_row in enumerate((2, 3, 4), start=11):
             ws.cell(row, 1).value = "Prioritization"
             ws.cell(row, 2).value = source_row
-            ws.cell(row, 6).value = "Duplicate source rows"
+            ws.cell(row, 3).value = "T1"
+            ws.cell(row, 4).value = "A"
+            ws.cell(row, 5).value = rows[source_row - 2][1]
+            ws.cell(row, 6).value = (
+                "Duplicate source rows share the transaction ID. "
+                "Transaction has invalid donation lines or conflicting cashiers."
+            )
         wb.save(self.output)
         wb.close()
         self.assertEqual(extract_output(self.output, self.source), expected_output(rows))
+        wb = load_workbook(self.output)
+        wb["Cashier Donation Summary"]["F11"] = "Incorrect reason"
+        wb.save(self.output)
+        wb.close()
+        self.assertNotEqual(extract_output(self.output, self.source), expected_output(rows))
 
     def test_runner_failures_are_reported_for_every_case(self):
         root = Path(self.temp.name)
