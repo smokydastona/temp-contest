@@ -35,3 +35,10 @@ Decision: **NOT APPROVED FOR PRODUCTION**
 4. Provide licensed desktop Excel and the isolated Windows runner, then complete automated and manual acceptance.
 
 Until these are complete, the production release decision remains blocked.
+
+## Follow-up: 2026-12-07
+
+- Corrected a source-level overlap between the review table and campaign-count panel when fewer than five cashiers are counted. The layout change and existing-summary compatibility still require desktop Excel verification.
+- The disposable desktop oracle now compares complete review records and exact reasons, and includes a no-valid-cashier case. Six cases are defined; neither the requested 150 deterministic scenarios nor generated desktop differential tests have been completed.
+- The desktop CLI and workflow now reject skipped or empty Python preflight suites. These changes do not establish desktop execution, production compilation, physical-button acceptance, rollback coverage, or runner isolation.
+- Independent fingerprint recomputation, comprehensive failure injection and mutation testing, synchronization edge cases and manifests, real Excel benchmarks, release packaging, historical-data provenance, and owner-controlled GitHub protections remain outstanding. Existing checks and scanner configuration are not evidence that these gates passed.

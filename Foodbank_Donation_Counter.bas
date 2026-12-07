@@ -998,6 +998,7 @@ Private Sub WriteSummary(ByVal ws As Worksheet, ByVal cashierData As Variant, _
 
     grandTotalRow = cashierCount + 2
     reviewTitleRow = grandTotalRow + 2
+    If reviewTitleRow < 9 Then reviewTitleRow = 9
     reviewHeaderRow = reviewTitleRow + 1
     reviewFirstRow = reviewHeaderRow + 1
     outputLastRow = reviewFirstRow + reviewCount - 1

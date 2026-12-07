@@ -108,6 +108,33 @@ def _amount_in_cents(value: object) -> Decimal | None:
     return amount.quantize(Decimal("0.01"))
 
 
+def _cashier_reason(value: object) -> str:
+    if isinstance(value, ExcelError):
+        return "Cashier identifier contains an Excel error."
+    if value is None or not normalize_text(value):
+        return "Cashier identifier is blank."
+    return "Cashier identifier uses an unsupported value type."
+
+
+def _amount_reason(value: object) -> str:
+    if isinstance(value, ExcelError):
+        return "Donation amount contains an Excel error."
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return "Donation amount is blank."
+    if isinstance(value, str):
+        if not _TEXT_AMOUNT_PATTERN.fullmatch(value.strip()) or Decimal(value.strip()) <= 0:
+            return "Donation amount is malformed, not positive, or has fractions of a cent."
+        return "Donation amount is outside the supported numeric range."
+    if isinstance(value, (bool, date, datetime)) or not isinstance(value, (int, float, Decimal)):
+        return "Donation amount uses an unsupported value type."
+    number = Decimal(str(value))
+    if not number.is_finite() or number > MAX_AMOUNT:
+        return "Donation amount is outside the supported numeric range."
+    if number <= 0:
+        return "Donation amount must be greater than zero."
+    return "Donation amount has fractions of a cent."
+
+
 def calculate(rows: Iterable[SourceRow]) -> Summary:
     """Calculate cashier totals independently from the VBA implementation."""
     records = tuple(rows)
@@ -172,21 +199,25 @@ def calculate(rows: Iterable[SourceRow]) -> Summary:
         cashier_valid, cashier = _valid_cashier(row.cashier)
         transaction_id = normalize_text(row.transaction_id)
         reason_parts: list[str] = []
+        if not cashier_valid:
+            reason_parts.append(_cashier_reason(row.cashier))
 
+        description_malformed = False
         if isinstance(row.description, ExcelError):
             reason_parts.append("Item Description contains an Excel error.")
+            description_malformed = True
         elif row.description is not None and not isinstance(row.description, str):
             reason_parts.append("Item Description is not text.")
+            description_malformed = True
 
         if _qualifies(description):
             result.donation_lines += 1
             if not cashier_valid:
                 result.missing_cashier_lines += 1
-                reason_parts.append("Cashier identifier is blank or invalid.")
 
             amount = _amount_in_cents(row.amount)
             if amount is None:
-                reason_parts.append("Donation amount is invalid.")
+                reason_parts.append(_amount_reason(row.amount))
 
             if isinstance(row.transaction_id, (bool, ExcelError)):
                 reason_parts.append("Transaction ID uses an unsupported value.")
@@ -219,15 +250,15 @@ def calculate(rows: Iterable[SourceRow]) -> Summary:
                     )
                 )
         elif (
-            reason_parts
+            description_malformed
             or not description
             or "holiday food bank" in description.casefold()
         ):
-            if not description:
+            if not description_malformed and not description:
                 reason_parts.append(
                     "Item Description is blank; donation status cannot be confirmed."
                 )
-            elif "holiday food bank" in description.casefold():
+            elif not description_malformed and "holiday food bank" in description.casefold():
                 reason_parts.append(
                     "Description resembles a campaign donation but does not match the required description."
                 )

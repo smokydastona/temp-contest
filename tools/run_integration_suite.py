@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -17,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DEVKIT_COMMIT = "0e2270108cc5e8e917d3d21bb7b602a3f9c78ff2"
 
 
-def run(command: list[str], log: Path, timeout: int) -> None:
+def run(command: list[str], log: Path, timeout: int, *, unittest_suite: bool = False) -> None:
     with log.open("w", encoding="utf-8") as stream:
         result = subprocess.run(
             command, cwd=ROOT, stdout=stream, stderr=subprocess.STDOUT,
@@ -25,6 +26,13 @@ def run(command: list[str], log: Path, timeout: int) -> None:
         )
     if result.returncode:
         raise RuntimeError(f"Command exited {result.returncode}; inspect {log.name}.")
+    if unittest_suite:
+        output = log.read_text(encoding="utf-8")
+        count = re.search(r"^Ran (\d+) tests? in ", output, re.MULTILINE)
+        if not count or int(count.group(1)) == 0:
+            raise RuntimeError(f"Python test suite did not report any tests; inspect {log.name}.")
+        if not re.search(r"^OK\s*$", output, re.MULTILINE):
+            raise RuntimeError(f"Python test suite was skipped or incomplete; inspect {log.name}.")
 
 
 def main() -> int:
@@ -46,7 +54,7 @@ def main() -> int:
     try:
         run(
             [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py", "-v"],
-            report_dir / "package-tests.log", 180,
+            report_dir / "package-tests.log", 180, unittest_suite=True,
         )
         report["steps"].append({"name": "package_and_source_checks", "status": "passed"})
         if platform.system() != "Windows":
