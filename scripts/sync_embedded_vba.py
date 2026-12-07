@@ -134,12 +134,16 @@ def _replace_stream(ole_bytes: bytes, module_path: str, replacement: bytes) -> b
             directory_index, module_entry = entries[0]
 
             chain = []
+            seen = set()
             sector_id = module_entry.isectStart
             while sector_id < 0xFFFFFFFA:
-                if sector_id >= len(compound.fat) or sector_id in chain:
+                if sector_id >= len(compound.fat) or sector_id in seen:
                     raise ValueError("The VBA module has an invalid compound-file sector chain.")
                 chain.append(sector_id)
+                seen.add(sector_id)
                 sector_id = compound.fat[sector_id]
+            if sector_id != olefile.ENDOFCHAIN:
+                raise ValueError("The VBA module has an invalid compound-file sector chain.")
             if len(chain) * sector_size < stream_size:
                 raise ValueError("The allocated VBA module sectors are shorter than the stream.")
 

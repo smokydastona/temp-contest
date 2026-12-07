@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import importlib
+import io
 import shutil
+import struct
 import tempfile
 import unittest
 import warnings
@@ -106,6 +108,55 @@ class VbaIntegrityTests(unittest.TestCase):
 
             self.assertEqual(workbook.read_bytes(), before)
             self.assertEqual(list(Path(directory).glob(".counter.xlsm.*.tmp")), [])
+
+    def test_synchronizer_rejects_invalid_module_sector_chains(self) -> None:
+        import olefile
+
+        from scripts.sync_embedded_vba import _find_module, _replace_stream, synchronize
+
+        with zipfile.ZipFile(WORKBOOK) as archive:
+            project = archive.read("xl/vbaProject.bin")
+        module_path, _ = _find_module(project)
+        with olefile.OleFileIO(io.BytesIO(project)) as compound:
+            entry = next(
+                item for item in compound.direntries
+                if item is not None and item.name == module_path.rsplit("/", 1)[-1]
+            )
+            first = entry.isectStart
+            last = first
+            while compound.fat[last] != olefile.ENDOFCHAIN:
+                last = compound.fat[last]
+            fat_sector = struct.unpack_from("<I", project, 76)[0]
+            fat_offset = compound.sectorsize * (fat_sector + 1)
+
+        for label, bad_next in (
+            ("free terminator", olefile.FREESECT),
+            ("fat terminator", olefile.FATSECT),
+            ("cycle", first),
+            ("out of range", len(project) // 512 + 1),
+        ):
+            with self.subTest(label=label):
+                corrupt = bytearray(project)
+                struct.pack_into("<I", corrupt, fat_offset + 4 * last, bad_next)
+                with self.assertRaisesRegex(ValueError, "invalid compound-file sector chain"):
+                    _replace_stream(bytes(corrupt), module_path, b"x" * 4096)
+
+        with tempfile.TemporaryDirectory() as directory:
+            workbook = Path(directory) / "corrupt.xlsm"
+            corrupt = bytearray(project)
+            struct.pack_into("<I", corrupt, fat_offset + 4 * last, olefile.FREESECT)
+            with zipfile.ZipFile(WORKBOOK) as original, zipfile.ZipFile(workbook, "w") as copy:
+                for member in original.infolist():
+                    payload = (
+                        bytes(corrupt)
+                        if member.filename == "xl/vbaProject.bin"
+                        else original.read(member)
+                    )
+                    copy.writestr(member, payload)
+            before = workbook.read_bytes()
+            with self.assertRaises(ValueError):
+                synchronize(workbook, SOURCE)
+            self.assertEqual(workbook.read_bytes(), before)
 
     def test_repeated_synchronization_preserves_unrelated_package_members(self) -> None:
         from scripts.sync_embedded_vba import synchronize

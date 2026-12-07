@@ -68,3 +68,7 @@ Audit snapshot: baseline commit `cca358f7b96961d35387f300712fa474fc0a2cec`. The 
 - **P2:** The current secret-marker scanner remains heuristic; Gitleaks is configured, but its latest baseline run was not sufficient to establish all security gates. The workbook scan does not inspect compiled VBA behavior or replace specialist review.
 
 Current GitHub evidence for the baseline commit: Gitleaks passed; CodeQL, Scorecard, and workbook-consistency runs required maintainer action. These runs must not be recorded as passed. Production approval remains **BLOCKED**.
+
+### Synchronizer follow-up
+
+The synchronizer now rejects a VBA module sector chain that ends in a free-sector or FAT-sector marker rather than the required end-of-chain marker. Synthetic corruption tests also cover cycles and out-of-range links, and verify that a disposable workbook remains byte-for-byte unchanged on rejection. This closes only these focused cases; it does not establish comprehensive compound-file validation or Excel compilation.
