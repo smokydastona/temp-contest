@@ -1,8 +1,9 @@
 # Repository Verification
 
-- Commit: `e9e4b6e7b0de723ee84987b5c0b69e9a001fb407`
+- Commit: `1f0bbee9cc38dd13967f841699bbd4a3bdaa19ef`
 - Working tree dirty: `False`
-- Status: **NOT_VERIFIED**
+- Status: **PASS** — Linux validation scope only
+- Release ready: `false`
 - Platform: `Linux-6.12.115-adc.6-x86_64-with-glibc2.39`
 - Python: `3.12.3`
 
@@ -18,5 +19,7 @@
 - **vba_source: PASS** — Standalone and embedded VBA source match.
 - **security_markers: PASS** — No configured private-key or AWS access-key markers found.
 - **workbook_security: PASS**
-- **python_performance: PASS**
-- **desktop_excel: NOT_VERIFIED** — The desktop harness requires licensed Windows desktop Excel.
+- **libreoffice_compatibility: PASS** — LibreOffice 24.2.7.2 recalculated a synthetic formula and preserved disposable campaign-copy cell values.
+- **vba_compilation: NOT_EXECUTED** — Not included in Linux validation.
+- **runtime_integration: NOT_EXECUTED** — Not included in Linux validation.
+- **physical_button: NOT_EXECUTED** — Not included in Linux validation.

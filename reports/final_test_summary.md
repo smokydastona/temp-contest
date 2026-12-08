@@ -1,10 +1,11 @@
 # Final Test Summary
 
-Audit date: 2026-12-07
+Audit date: 2026-12-08
+Commit: `1f0bbee9cc38dd13967f841699bbd4a3bdaa19ef`
 
 ## Python verification
 
-- **62 tests passed**
+- **70 tests passed**
 - 0 failures
 - 0 errors
 
@@ -16,6 +17,8 @@ Audit date: 2026-12-07
 | Authoritative `.bas` equals embedded VBA source | PASS |
 | Readable-file secret marker scan | PASS |
 | Selected OOXML risk/privacy indicators | PASS |
+| LibreOffice Calc formula/cell round trip | PASS |
+| Original campaign and control workbook immutability | PASS |
 | Python reference benchmarks | PASS |
 | Licensed Windows desktop Excel | NOT_VERIFIED |
 

@@ -1,10 +1,11 @@
 {
-  "commit_sha": "e9e4b6e7b0de723ee84987b5c0b69e9a001fb407",
+  "commit_sha": "1f0bbee9cc38dd13967f841699bbd4a3bdaa19ef",
   "working_tree_dirty": false,
-  "started_utc": "2026-12-07T06:16:11.335837+00:00",
+  "started_utc": "2026-12-08T17:03:39.883651+00:00",
   "platform": "Linux-6.12.115-adc.6-x86_64-with-glibc2.39",
   "python": "3.12.3",
-  "status": "NOT_VERIFIED",
+  "scope": "Linux validation only; not a release approval",
+  "status": "PASS",
   "checks": {
     "artifact_provenance": {
       "status": "PASS",
@@ -21,11 +22,11 @@
     },
     "python_tests": {
       "status": "PASS",
-      "run": 62,
+      "run": 70,
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "log": "/tmp/temp-contest-unittest-kah_qtr5.log"
+      "log": "/workspaces/temp-contest/smokydastona/temp-contest/reports/temp-contest-unittest-qx4w3uyb.log"
     },
     "workbook_package": {
       "status": "PASS",
@@ -59,39 +60,23 @@
         }
       ]
     },
-    "python_performance": {
+    "libreoffice_compatibility": {
       "status": "PASS",
-      "measurements": {
-        "162": {
-          "median_seconds": 0.0020388700002058613,
-          "worst_seconds": 0.002617850999968141
-        },
-        "5000": {
-          "median_seconds": 0.06584687400004441,
-          "worst_seconds": 0.06852791800019986
-        },
-        "10000": {
-          "median_seconds": 0.12743097199995645,
-          "worst_seconds": 0.13628361900009622
-        },
-        "25000": {
-          "median_seconds": 0.3218908260000717,
-          "worst_seconds": 0.33997059300008914
-        },
-        "50000": {
-          "median_seconds": 0.6426562690000992,
-          "worst_seconds": 0.6748698910000712
-        },
-        "100000": {
-          "median_seconds": 1.3573319750000792,
-          "worst_seconds": 1.383886235999853
-        }
-      }
-    },
-    "desktop_excel": {
-      "status": "NOT_VERIFIED",
-      "detail": "The desktop harness requires licensed Windows desktop Excel."
+      "version": "LibreOffice 24.2.7.2 420(Build:2)",
+      "campaign_sha256_before": "125fcef8b1d92537f16223d815f9fc259b916940e61c430756e6ab358309b409",
+      "campaign_sha256_after": "125fcef8b1d92537f16223d815f9fc259b916940e61c430756e6ab358309b409",
+      "control_xlsm_sha256_before": "b8558de543e4549a68fac99d125354957e36723bf3d511ddb5871955af18e413",
+      "control_xlsm_sha256_after": "b8558de543e4549a68fac99d125354957e36723bf3d511ddb5871955af18e413",
+      "vba_project_sha256_before": "457bd3da1f15f0f38814a3217ef61baad4fcfcba754a1ec4c21a9c3aa1a61d19",
+      "vba_project_sha256_after": "457bd3da1f15f0f38814a3217ef61baad4fcfcba754a1ec4c21a9c3aa1a61d19",
+      "detail": "Calc recalculated a synthetic formula and preserved cell values in a disposable synthetic campaign copy; VBA and Excel compatibility were not tested."
     }
   },
-  "finished_utc": "2026-12-07T06:16:23.622031+00:00"
+  "excel_only": {
+    "vba_compilation": "NOT_EXECUTED",
+    "runtime_integration": "NOT_EXECUTED",
+    "physical_button": "NOT_EXECUTED"
+  },
+  "release_ready": false,
+  "finished_utc": "2026-12-08T17:03:48.407258+00:00"
 }

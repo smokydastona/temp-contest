@@ -72,3 +72,7 @@ Current GitHub evidence for the baseline commit: Gitleaks passed; CodeQL, Scorec
 ### Synchronizer follow-up
 
 The synchronizer now rejects a VBA module sector chain that ends in a free-sector or FAT-sector marker rather than the required end-of-chain marker. Synthetic corruption tests also cover cycles and out-of-range links, and verify that a disposable workbook remains byte-for-byte unchanged on rejection. This closes only these focused cases; it does not establish comprehensive compound-file validation or Excel compilation.
+
+### Linux validation follow-up
+
+Linux validation is implemented as a separate hosted and local gate. It runs Python tests, package/source/security checks, and a headless LibreOffice Calc disposable-copy round trip. It preserves and hashes the original campaign workbook and production control workbook, and it never opens or saves the production `.xlsm` through LibreOffice or general-purpose spreadsheet libraries. The Linux gate does not execute VBA, prove Excel behavior, or approve release. Desktop compilation, runtime, physical-button, runner-isolation, and governance evidence remain blocked.

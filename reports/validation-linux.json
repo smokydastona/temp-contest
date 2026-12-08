@@ -1,0 +1,82 @@
+{
+  "commit_sha": "1f0bbee9cc38dd13967f841699bbd4a3bdaa19ef",
+  "working_tree_dirty": false,
+  "started_utc": "2026-12-08T17:03:39.883651+00:00",
+  "platform": "Linux-6.12.115-adc.6-x86_64-with-glibc2.39",
+  "python": "3.12.3",
+  "scope": "Linux validation only; not a release approval",
+  "status": "PASS",
+  "checks": {
+    "artifact_provenance": {
+      "status": "PASS",
+      "hashes": {
+        "Foodbank_Donation_Counter.xlsm": "b8558de543e4549a68fac99d125354957e36723bf3d511ddb5871955af18e413",
+        "Foodbank_Donation_Counter.bas": "23a4ee875fde4bfce1e87efdbd89ce25dfe7afe211d6aa7b5f5a0e5b3eaa2dca",
+        "En - Holiday Foodbank Campaign.xlsx": "125fcef8b1d92537f16223d815f9fc259b916940e61c430756e6ab358309b409",
+        "authoritative_vba_normalized_sha256": "23a4ee875fde4bfce1e87efdbd89ce25dfe7afe211d6aa7b5f5a0e5b3eaa2dca",
+        "embedded_vba_source_normalized_sha256": "23a4ee875fde4bfce1e87efdbd89ce25dfe7afe211d6aa7b5f5a0e5b3eaa2dca",
+        "vba_project_sha256": "457bd3da1f15f0f38814a3217ef61baad4fcfcba754a1ec4c21a9c3aa1a61d19"
+      },
+      "pcode_verified": false,
+      "detail": "Tracked workbook/source and normalized embedded source hashes recorded."
+    },
+    "python_tests": {
+      "status": "PASS",
+      "run": 70,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "log": "/workspaces/temp-contest/smokydastona/temp-contest/reports/temp-contest-unittest-qx4w3uyb.log"
+    },
+    "workbook_package": {
+      "status": "PASS",
+      "detail": "Both workbook ZIP packages are valid."
+    },
+    "vba_source": {
+      "status": "PASS",
+      "detail": "Standalone and embedded VBA source match."
+    },
+    "security_markers": {
+      "status": "PASS",
+      "detail": "No configured private-key or AWS access-key markers found.",
+      "scope": "Heuristic marker scan of readable, non-workbook files; not a complete secret scan.",
+      "files": []
+    },
+    "workbook_security": {
+      "status": "PASS",
+      "scope": "Selected OOXML static indicators only; not a malware or complete security audit.",
+      "workbooks": [
+        {
+          "status": "PASS",
+          "workbook": "/workspaces/temp-contest/smokydastona/temp-contest/Foodbank_Donation_Counter.xlsm",
+          "findings": [],
+          "scope": "Selected static indicators only; not a malware or complete security audit."
+        },
+        {
+          "status": "PASS",
+          "workbook": "/workspaces/temp-contest/smokydastona/temp-contest/En - Holiday Foodbank Campaign.xlsx",
+          "findings": [],
+          "scope": "Selected static indicators only; not a malware or complete security audit."
+        }
+      ]
+    },
+    "libreoffice_compatibility": {
+      "status": "PASS",
+      "version": "LibreOffice 24.2.7.2 420(Build:2)",
+      "campaign_sha256_before": "125fcef8b1d92537f16223d815f9fc259b916940e61c430756e6ab358309b409",
+      "campaign_sha256_after": "125fcef8b1d92537f16223d815f9fc259b916940e61c430756e6ab358309b409",
+      "control_xlsm_sha256_before": "b8558de543e4549a68fac99d125354957e36723bf3d511ddb5871955af18e413",
+      "control_xlsm_sha256_after": "b8558de543e4549a68fac99d125354957e36723bf3d511ddb5871955af18e413",
+      "vba_project_sha256_before": "457bd3da1f15f0f38814a3217ef61baad4fcfcba754a1ec4c21a9c3aa1a61d19",
+      "vba_project_sha256_after": "457bd3da1f15f0f38814a3217ef61baad4fcfcba754a1ec4c21a9c3aa1a61d19",
+      "detail": "Calc recalculated a synthetic formula and preserved cell values in a disposable synthetic campaign copy; VBA and Excel compatibility were not tested."
+    }
+  },
+  "excel_only": {
+    "vba_compilation": "NOT_EXECUTED",
+    "runtime_integration": "NOT_EXECUTED",
+    "physical_button": "NOT_EXECUTED"
+  },
+  "release_ready": false,
+  "finished_utc": "2026-12-08T17:03:48.407258+00:00"
+}
