@@ -250,12 +250,20 @@ def main() -> int:
     parser.add_argument("--desktop", action="store_true")
     parser.add_argument("--performance", action="store_true")
     parser.add_argument("--release", action="store_true")
+    parser.add_argument("--libreoffice", action="store_true",
+                        help="Check limited Calc compatibility on disposable synthetic workbooks.")
+    parser.add_argument("--linux", action="store_true",
+                        help="Run Linux checks and separately report unexecuted Excel-only gates.")
     parser.add_argument("--json", type=Path)
     parser.add_argument("--markdown", type=Path)
+    parser.add_argument("--test-log-dir", type=Path,
+                        help="Directory for the retained Python suite log.")
     args = parser.parse_args()
+    if args.linux and (args.all or args.desktop or args.release):
+        parser.error("--linux cannot be combined with --all, --desktop, or --release")
     selected = (args.all or args.static or args.workbook or args.vba or args.unit
                 or args.python_oracle or args.oracle or args.security or args.desktop
-                or args.performance or args.release)
+                or args.performance or args.release or args.libreoffice or args.linux)
     if not selected:
         args.all = True
 
@@ -271,23 +279,37 @@ def main() -> int:
         "started_utc": datetime.now(timezone.utc).isoformat(),
         "platform": platform.platform(),
         "python": platform.python_version(),
+        "scope": "Linux validation only; not a release approval" if args.linux else "Selected checks",
         "status": "PASS",
         "checks": {},
     }
     report["checks"]["artifact_provenance"] = artifact_provenance()
-    if args.all or args.static or args.unit or args.python_oracle or args.oracle:
-        report["checks"]["python_tests"] = run_tests()
-    if args.all or args.workbook:
+    if args.all or args.linux or args.static or args.unit or args.python_oracle or args.oracle:
+        if args.test_log_dir:
+            args.test_log_dir.mkdir(parents=True, exist_ok=True)
+        report["checks"]["python_tests"] = run_tests(args.test_log_dir)
+    if args.all or args.linux or args.workbook:
         report["checks"]["workbook_package"] = verify_workbook()
-    if args.all or args.vba:
+    if args.all or args.linux or args.vba:
         report["checks"]["vba_source"] = verify_source()
-    if args.all or args.security:
+    if args.all or args.linux or args.security:
         report["checks"]["security_markers"] = verify_security()
         report["checks"]["workbook_security"] = verify_workbook_security()
+    if args.all or args.linux or args.libreoffice:
+        from tools.libreoffice_check import verify_libreoffice
+
+        report["checks"]["libreoffice_compatibility"] = verify_libreoffice()
     if args.all or args.performance:
         report["checks"]["python_performance"] = benchmark_reference()
     if args.all or args.desktop or args.release:
         report["checks"]["desktop_excel"] = verify_desktop()
+    if args.linux:
+        report["excel_only"] = {
+            "vba_compilation": "NOT_EXECUTED",
+            "runtime_integration": "NOT_EXECUTED",
+            "physical_button": "NOT_EXECUTED",
+        }
+        report["release_ready"] = False
 
     statuses = [item["status"] for item in report["checks"].values()]
     if "FAIL" in statuses:
@@ -306,6 +328,7 @@ def main() -> int:
         "",
         f"- Commit: `{report['commit_sha']}`",
         f"- Working tree dirty: `{report['working_tree_dirty']}`",
+        f"- Scope: {report['scope']}",
         f"- Status: **{report['status']}**",
         f"- Platform: `{report['platform']}`",
         f"- Python: `{report['python']}`",
@@ -319,6 +342,10 @@ def main() -> int:
         )
         for artifact, digest in check.get("hashes", {}).items():
             lines.append(f"  - `{artifact}` SHA-256: `{digest}`")
+    for name, status in report.get("excel_only", {}).items():
+        lines.append(f"- **{name}: {status}** — Not included in Linux validation.")
+    if args.linux:
+        lines.append("- **Release ready: No** — Excel-only gates remain unverified.")
 
     if args.json:
         args.json.parent.mkdir(parents=True, exist_ok=True)

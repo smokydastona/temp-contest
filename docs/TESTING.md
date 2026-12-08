@@ -24,6 +24,18 @@ python tools/verify_repository.py --all --json reports/verification.json --markd
 The verifier emits explicit `PASS`, `FAIL`, and `NOT_VERIFIED` states. An `NOT_VERIFIED` desktop check makes `--all` nonzero; it is never converted into a pass.
 The `--unit`, `--python-oracle`, and legacy `--oracle` options run the Python unit suite; none runs the desktop comparison. A skipped Python test yields `NOT_VERIFIED`, and an empty suite fails. The suite log is retained in the operating system's temporary directory, with its path in the JSON report. Reports identify whether the working tree was dirty when verification began; a commit SHA alone does not identify uncommitted changes.
 
+### Linux validation
+
+Install LibreOffice Calc and the Python dependencies above, then run:
+
+```text
+python -m tools.verify_repository --linux --json reports/validation-linux.json --markdown reports/validation-linux.md --test-log-dir reports
+```
+
+The Linux workflow uses hosted Ubuntu; it does not query runner settings or depend on a Windows runner. It retains the suite log alongside the reports. The check runs the Python, package, VBA-source and limited security checks, then uses a private temporary LibreOffice profile to recalculate a generated formula workbook and compare all cell values and worksheet names in a disposable copy of the synthetic campaign `.xlsx`. The copy must first pass the limited workbook risk-indicator scan. The original campaign file and `xl/vbaProject.bin` are hashed before and after the check. No production `.xlsm` or original campaign workbook is opened or saved by LibreOffice; formatting, macros, controls, and full Excel compatibility are not tested.
+
+The Linux result describes only those checks. Missing LibreOffice yields `NOT_VERIFIED` and a nonzero exit; failures are not suppressed. Excel compilation, runtime integration and physical-button acceptance are separately recorded as `NOT_EXECUTED`, with `release_ready` false, even when Linux validation passes. `--linux` cannot be combined with release or desktop modes. `--all` continues to require desktop Excel and is not a Linux-only success.
+
 These checks verify ZIP integrity, workbook sheet structure, the blank summary template, embedded VBA source, required output headings, button caption/action, and static safeguards against production source saving or shell execution. The package manifest records each member's SHA-256, compressed and uncompressed sizes, compression method, CRC, and selected ZIP metadata. Synchronizer tests use oletools' independent VBA decompressor at chunk boundaries and simulate an atomic-replace failure against a disposable workbook copy.
 
 `tools/vba_integrity/verify_workbook_security.py` checks selected OOXML indicators: package integrity and paths, external relationships, hidden sheets, DDE/external formula indicators, macro sheets, embedded/ActiveX/custom XML parts, data connections, expected VBA-project presence, and email/key-like markers in XML and relationship parts. Matching values are redacted from findings. This is a narrow static indicator scan, not malware detection, a complete workbook security or privacy audit, reliable person-name detection, or proof of macro behavior. `tools/verify_repository.py --security` reports it separately from the heuristic readable-file secret-marker scan.

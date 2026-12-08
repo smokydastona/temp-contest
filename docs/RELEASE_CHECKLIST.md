@@ -33,6 +33,7 @@
 | Performance budgets and expanded collision tests | INCOMPLETE | Collision cases are present but unrun; agree a target workload and measurable thresholds, then test in desktop Excel |
 | Test report and human-readable log reviewed | BLOCKED | No desktop Excel run is available |
 | Production release | BLOCKED | Every desktop integration gate must pass |
+| Linux-only workbook validation | SEPARATE FROM RELEASE | `--linux` exercises static checks and limited LibreOffice behavior on synthetic disposable workbooks. A pass does not verify Excel VBA, physical controls, or release readiness. |
 | Independent Python rule model | PASS LOCALLY; NOT COMPARED WITH EXCEL | `tests/donation_reference.py` and `tests/test_donation_rules.py`; compare expected results with a desktop run |
 | CodeQL, Gitleaks, and Scorecard workflows | MIXED / NOT VERIFIED | On baseline `cca358f7b96961d35387f300712fa474fc0a2cec`, Gitleaks passed; CodeQL and Scorecard runs were `action_required`. Review successful completed runs on the target commit; `action_required` is not a pass. |
 | Dependency review | PASS FOR PSUTIL UPDATE | PR workflow run `47742694625`, attempt 2, succeeded after the dependency graph was enabled; it reported no introduced high-or-higher vulnerabilities. Verify the check again on the target PR. |

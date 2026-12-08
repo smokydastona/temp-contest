@@ -1,6 +1,10 @@
 from __future__ import annotations
 
+import contextlib
+import io
+import json
 import subprocess
+import sys
 import tempfile
 import unittest
 import warnings
@@ -8,7 +12,8 @@ import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
-from tools.verify_repository import artifact_provenance, run_tests, verify_workbook
+from tools.libreoffice_check import verify_libreoffice
+from tools.verify_repository import artifact_provenance, main, run_tests, verify_workbook
 
 
 class VerifierTests(unittest.TestCase):
@@ -57,6 +62,80 @@ class VerifierTests(unittest.TestCase):
                 result = verify_workbook()
             self.assertEqual(result["status"], "FAIL")
             self.assertIn("duplicate ZIP member", result["detail"])
+
+    def test_libreoffice_missing_is_not_verified(self) -> None:
+        with patch("tools.libreoffice_check.shutil.which", return_value=None):
+            self.assertEqual(verify_libreoffice()["status"], "NOT_VERIFIED")
+
+    def test_libreoffice_timeout_and_missing_output_fail(self) -> None:
+        with patch("tools.libreoffice_check.shutil.which", return_value="/test/soffice"):
+            for result in (
+                subprocess.TimeoutExpired("soffice", 120),
+                subprocess.CompletedProcess([], 0, stdout="", stderr=""),
+                subprocess.CompletedProcess([], 1, stdout="", stderr="conversion failed"),
+            ):
+                with self.subTest(result=result), patch(
+                    "tools.libreoffice_check.subprocess.run",
+                    side_effect=result if isinstance(result, Exception) else None,
+                    return_value=result,
+                ):
+                    self.assertEqual(verify_libreoffice()["status"], "FAIL")
+
+    def test_libreoffice_rejects_unscanned_input_before_launch(self) -> None:
+        with patch("tools.libreoffice_check.shutil.which", return_value="/test/soffice"), \
+             patch("tools.libreoffice_check.scan_workbook", return_value={"status": "FAIL"}), \
+             patch("tools.libreoffice_check.subprocess.run") as run:
+            self.assertEqual(verify_libreoffice()["status"], "FAIL")
+            run.assert_not_called()
+
+    def test_libreoffice_rejects_corrupt_converted_output(self) -> None:
+        def fake_conversion(command, **kwargs):
+            output = Path(command[command.index("--outdir") + 1])
+            (output / "formula.xlsx").write_bytes(b"not a workbook")
+            (output / "campaign.xlsx").write_bytes(b"not a workbook")
+            return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
+
+        with patch("tools.libreoffice_check.shutil.which", return_value="/test/soffice"), \
+             patch("tools.libreoffice_check.subprocess.run", side_effect=fake_conversion):
+            self.assertEqual(verify_libreoffice()["status"], "FAIL")
+
+    def test_linux_report_separates_excel_gates_from_linux_result(self) -> None:
+        with patch.object(sys, "argv", ["verify_repository", "--linux"]), \
+             patch("tools.verify_repository.artifact_provenance", return_value={"status": "PASS"}), \
+             patch("tools.verify_repository.run_tests", return_value={"status": "PASS"}), \
+             patch("tools.verify_repository.verify_workbook", return_value={"status": "PASS"}), \
+             patch("tools.verify_repository.verify_source", return_value={"status": "PASS"}), \
+             patch("tools.verify_repository.verify_security", return_value={"status": "PASS"}), \
+             patch("tools.verify_repository.verify_workbook_security", return_value={"status": "PASS"}), \
+             patch("tools.libreoffice_check.verify_libreoffice", return_value={"status": "PASS"}), \
+             contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(main(), 0)
+        report = json.loads(output.getvalue())
+        self.assertEqual(report["status"], "PASS")
+        self.assertFalse(report["release_ready"])
+        self.assertEqual(
+            set(report["excel_only"].values()), {"NOT_EXECUTED"}
+        )
+
+    def test_linux_report_fails_closed_when_libreoffice_is_missing(self) -> None:
+        with patch.object(sys, "argv", ["verify_repository", "--linux"]), \
+             patch("tools.verify_repository.artifact_provenance", return_value={"status": "PASS"}), \
+             patch("tools.verify_repository.run_tests", return_value={"status": "PASS"}), \
+             patch("tools.verify_repository.verify_workbook", return_value={"status": "PASS"}), \
+             patch("tools.verify_repository.verify_source", return_value={"status": "PASS"}), \
+             patch("tools.verify_repository.verify_security", return_value={"status": "PASS"}), \
+             patch("tools.verify_repository.verify_workbook_security", return_value={"status": "PASS"}), \
+             patch("tools.libreoffice_check.verify_libreoffice", return_value={"status": "NOT_VERIFIED"}), \
+             contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(main(), 2)
+        self.assertEqual(json.loads(output.getvalue())["status"], "NOT_VERIFIED")
+
+    def test_linux_mode_cannot_weaken_release_mode(self) -> None:
+        with patch.object(sys, "argv", ["verify_repository", "--linux", "--release"]), \
+             contextlib.redirect_stderr(io.StringIO()), \
+             self.assertRaises(SystemExit) as exc:
+            main()
+        self.assertEqual(exc.exception.code, 2)
 
 
 if __name__ == "__main__":
